@@ -1,13 +1,20 @@
 import 'package:flame/game.dart';
 import 'package:flame_splash_screen/flame_splash_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:simple_western/config/platforms.dart';
+import 'package:flutter/services.dart';
 import 'package:simple_western/game_app.dart';
-import 'package:simple_western/screens/not_supported.dart';
+import 'package:simple_western/screens/rotate_device_hint.dart';
 
-void main() {
-  if (Platforms.isMobile()) {
-    return runApp(NotSupported());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (!kIsWeb) {
+    // Native phone and tablet builds play in landscape; desktops ignore this.
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
   }
 
   final game = GameWidget(game: GameApp());
@@ -19,7 +26,9 @@ void main() {
         theme: FlameSplashTheme.dark,
         onFinish: (context) => Navigator.pushReplacement<void, void>(
           context,
-          MaterialPageRoute(builder: (context) => game),
+          MaterialPageRoute(
+            builder: (context) => RotateDeviceHint(child: game),
+          ),
         ),
       ),
     ),

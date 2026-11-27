@@ -9,21 +9,28 @@ on:
       - 'web/**'
       - 'assets/**'
       - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/deploy-web.yml'
 
 jobs:
-  build:
-    name: Setup Flutter & Dependencies
+  deploy:
+    name: Check, build & deploy
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.1'
+          flutter-version: '3.35.3'
           channel: stable
+          cache: true
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Analyze
+        # Same rules as `flutter analyze`, which also fails on infos.
+        run: dart analyze --fatal-infos
 
       - name: Run tests
         run: flutter test
@@ -41,7 +48,6 @@ jobs:
           path: build/web
           retention-days: 7
           if-no-files-found: error
-
 
       # 😞Don't ask me why 'curl' is the only way to upload build to this host...
       - name: Install GNU Parallel

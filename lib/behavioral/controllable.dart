@@ -1,9 +1,9 @@
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flutter/services.dart';
-import 'package:simple_western/behavioral/inhiber.dart';
+import 'package:simple_western/behavioral/movement_limiter.dart';
 import 'package:simple_western/behavioral/object_state.dart';
-import 'package:simple_western/config/key_binging_set.dart';
+import 'package:simple_western/config/key_binding_set.dart';
 
 mixin Controllable on PositionComponent
     implements CollisionCallbacks, KeyboardHandler {
@@ -49,7 +49,7 @@ mixin Controllable on PositionComponent
 
     _updateDirection(offset);
 
-    offset = _applyInhiberEffect(offset);
+    offset = _applyMovementLimits(offset);
 
     _updatePosition(offset);
   }
@@ -116,11 +116,11 @@ mixin Controllable on PositionComponent
     }
   }
 
-  Offset _applyInhiberEffect(Offset offset) {
+  Offset _applyMovementLimits(Offset offset) {
     if (isColliding) {
       activeCollisions
-          .whereType<Inhiber>()
-          .forEach((inhiber) => offset = inhiber.inhib(this, offset));
+          .whereType<MovementLimiter>()
+          .forEach((limiter) => offset = limiter.limitMovement(this, offset));
     }
 
     return offset;

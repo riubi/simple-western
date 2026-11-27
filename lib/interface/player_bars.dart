@@ -1,40 +1,45 @@
 import 'package:flame/components.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/clip_bar.dart';
+import 'package:simple_western/interface/game_text_style.dart';
 import 'package:simple_western/interface/hp_bar.dart';
-import 'package:simple_western/interface/interface_builder.dart';
 
+/// Label, health and ammo shown above a player.
 class PlayerBars extends PositionComponent {
   final Player player;
 
-  PlayerBars(this.player, Vector2 position)
-      : super(position: position, anchor: Anchor.topLeft);
+  PlayerBars(this.player)
+      : super(
+          position: Vector2(6 - player.size.x / 2, -14),
+          anchor: Anchor.topLeft,
+        );
 
   @override
   Future<void> onLoad() async {
-    position = Vector2(6 - player.size.x / 2, -14);
-
-    var clipBar = ClipBar(player.gun)
+    final clipBar = ClipBar(player.gun)
       ..position.x += 3
       ..position.y -= 4;
 
-    var hpBar = HpBar(player);
-
-    var playerLabel = TextComponent(
+    final playerLabel = TextComponent(
       text: player.label,
       priority: 100,
       textRenderer: TextPaint(
-        style:
-            InterfaceBuilder.buildStyle(false, fontSize: 12, letterSpacing: 0),
+        style: GameTextStyle.build(fontSize: 12, letterSpacing: 0),
       ),
     )
       ..position = Vector2(-2, -12)
       ..anchor = Anchor.topRight;
 
-    player.addEliminatingHandler(() => removeFromParent());
+    player.addEliminationListener(removeFromParent);
 
-    await addAll([playerLabel, hpBar, clipBar]);
+    await addAll([playerLabel, HpBar(player), clipBar]);
 
-    return super.onLoad();
+    await super.onLoad();
+  }
+
+  @override
+  void onRemove() {
+    player.removeEliminationListener(removeFromParent);
+    super.onRemove();
   }
 }

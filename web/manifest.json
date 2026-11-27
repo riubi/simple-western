@@ -6,7 +6,7 @@
   "background_color": "#0175C2",
   "theme_color": "#0175C2",
   "description": "2D pixel-art western shooter.",
-  "orientation": "portrait-primary",
+  "orientation": "landscape",
   "prefer_related_applications": false,
   "icons": [
     {

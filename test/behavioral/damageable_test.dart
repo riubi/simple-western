@@ -1,0 +1,48 @@
+import 'package:flame/components.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_western/behavioral/damageable.dart';
+
+class _Target extends PositionComponent with Damageable {
+  @override
+  int get maxHp => 3;
+}
+
+void main() {
+  test('starts with full health', () {
+    final target = _Target();
+
+    expect(target.hp, 3);
+    expect(target.eliminated, isFalse);
+  });
+
+  test('reports damage and is eliminated once at zero health', () {
+    final target = _Target();
+    final reportedHp = <int>[];
+    var eliminations = 0;
+    target
+      ..addDamageListener(reportedHp.add)
+      ..addEliminationListener(() => eliminations++);
+
+    target
+      ..damage(1)
+      ..damage(2)
+      ..damage(1);
+
+    expect(reportedHp, [2, 0]);
+    expect(target.eliminated, isTrue);
+    expect(eliminations, 1);
+  });
+
+  test('removed listeners are not called', () {
+    final target = _Target();
+    var calls = 0;
+    void listener(int hp) => calls++;
+
+    target
+      ..addDamageListener(listener)
+      ..removeDamageListener(listener)
+      ..damage(1);
+
+    expect(calls, 0);
+  });
+}
