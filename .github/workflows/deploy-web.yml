@@ -53,10 +53,13 @@ jobs:
       - name: Install GNU Parallel
         run: sudo apt-get install -y parallel
 
-      # Log in over TLS (explicit FTPS): plain FTP logins get "530 Access denied".
+      # FTP_HOST must be the server that hosts the site (western.clu.by itself):
+      # other servers of the same hosting company answer "530 Access denied".
+      # Log in over TLS (explicit FTPS) so the password is never sent in clear.
       # The host's certificate is self-signed, so instead of a CA check curl
-      # accepts only the server's public key pinned below. If the host issues
-      # a new key, curl fails with a pin mismatch: update FTP_PUBKEY_PIN with
+      # accepts only the server's public key pinned below. If the site moves
+      # or the host issues a new key, curl fails with a pin mismatch: update
+      # FTP_PUBKEY_PIN with
       #   openssl s_client -starttls ftp -connect <host>:21 </dev/null \
       #     | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \
       #     | openssl dgst -sha256 -binary | base64
@@ -71,4 +74,4 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_PATH: ${{ secrets.FTP_PATH }}
-          FTP_PUBKEY_PIN: 'sha256//vKzZMO6ZcYLf/8ucBkeo1oMBlr1FP7abKg3R4W4h014='
+          FTP_PUBKEY_PIN: 'sha256//qMb/+nfI3B6fd4CXS1BhcLCIYtbHG6agldb1ykdLZoo='
