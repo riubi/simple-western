@@ -54,14 +54,21 @@ jobs:
         run: sudo apt-get install -y parallel
 
       # Log in over TLS (explicit FTPS): plain FTP logins get "530 Access denied".
+      # The host's certificate is self-signed, so instead of a CA check curl
+      # accepts only the server's public key pinned below. If the host issues
+      # a new key, curl fails with a pin mismatch: update FTP_PUBKEY_PIN with
+      #   openssl s_client -starttls ftp -connect <host>:21 </dev/null \
+      #     | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \
+      #     | openssl dgst -sha256 -binary | base64
       - name: Upload Archive to FTP and Install
         run: |
           echo "Finding all files in build directory..."
           find build/web -type f > files.txt
           echo "Uploading files in parallel..."
-          cat files.txt | parallel -j4 "curl --ssl-reqd --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
+          cat files.txt | parallel -j4 "curl --ssl-reqd --insecure --pinnedpubkey '$FTP_PUBKEY_PIN' --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_PATH: ${{ secrets.FTP_PATH }}
+          FTP_PUBKEY_PIN: 'sha256//vKzZMO6ZcYLf/8ucBkeo1oMBlr1FP7abKg3R4W4h014='
