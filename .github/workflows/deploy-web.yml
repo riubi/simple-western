@@ -64,11 +64,72 @@ jobs:
       #     | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \
       #     | openssl dgst -sha256 -binary | base64
       - name: Upload Archive to FTP and Install
+        id: upload
         run: |
           echo "Finding all files in build directory..."
           find build/web -type f > files.txt
           echo "Uploading files in parallel..."
           cat files.txt | parallel -j4 "curl --ssl-reqd --insecure --pinnedpubkey '$FTP_PUBKEY_PIN' --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PATH: ${{ secrets.FTP_PATH }}
+          FTP_PUBKEY_PIN: 'sha256//qMb/+nfI3B6fd4CXS1BhcLCIYtbHG6agldb1ykdLZoo='
+
+      # An upload into the wrong folder still succeeds (--ftp-create-dirs
+      # creates it), so make sure the site really serves the new build.
+      - name: Check the site serves this build
+        run: |
+          expected=$(sha256sum build/web/main.dart.js | cut -d' ' -f1)
+          for attempt in 1 2 3; do
+            actual=$(curl -sf --max-time 60 "$SITE_URL/main.dart.js?v=$GITHUB_SHA-$attempt" | sha256sum | cut -d' ' -f1)
+            if [ "$actual" = "$expected" ]; then
+              echo "The site serves this build."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The site still serves another main.dart.js: FTP_PATH is not the folder the site is served from. The next step lists the FTP folders."
+          exit 1
+        env:
+          SITE_URL: https://western.clu.by
+
+      # Runs only when the upload worked but the site didn't change. Prints the
+      # folders up to two levels below the FTP home folder and every index.html
+      # and main.dart.js with its size and date: the site's root is the folder
+      # whose main.dart.js matches what the site serves. GitHub masks secret
+      # values in the log, so the FTP_PATH folder shows up as *** and the
+      # site's domain (FTP_HOST) inside folder names as *** too.
+      - name: List FTP folders
+        if: failure() && steps.upload.outcome == 'success'
+        run: |
+          calls=0
+          walk() {
+            local dir=$1 depth=$2 listing perms size month day time name
+            calls=$((calls + 1))
+            if [ "$calls" -gt 200 ]; then return 0; fi
+            if ! listing=$(curl -s --max-time 30 --ssl-reqd --insecure --pinnedpubkey "$FTP_PUBKEY_PIN" --ftp-pasv --user "$FTP_USER:$FTP_PASSWORD" "ftp://$FTP_HOST/$dir"); then
+              echo "/$dir (cannot list)"
+              return 0
+            fi
+            while read -r perms _ _ _ size month day time name; do
+              case $name in '' | . | ..) continue ;; esac
+              case $perms in
+                d*)
+                  echo "/$dir$name/"
+                  if [ "$depth" -lt 2 ]; then walk "$dir$name/" $((depth + 1)); fi
+                  ;;
+                l*) echo "/$dir$name" ;;
+                *)
+                  case $name in
+                    index.html | main.dart.js) echo "/$dir$name  $size bytes  $month $day $time" ;;
+                  esac
+                  ;;
+              esac
+            done <<< "${listing//$'\r'/}"
+          }
+          walk "" 0
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
