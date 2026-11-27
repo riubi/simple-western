@@ -6,7 +6,7 @@ class KeyBindingSet {
 
   KeyBindingSet(this.mapToState);
 
-  static KeyBindingSet bot() {
+  static KeyBindingSet none() {
     return KeyBindingSet({});
   }
 

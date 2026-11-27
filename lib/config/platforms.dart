@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 class Platforms {
-  static bool isMobile() {
-    return defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.android;
-  }
+  /// Whether the game runs on a phone or a tablet, including mobile browsers.
+  static bool isTouchDevice() =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.android;
 }

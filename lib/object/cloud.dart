@@ -1,6 +1,6 @@
 import 'package:flame/components.dart';
 
-class Cloud extends SpriteComponent with HasGameRef {
+class Cloud extends SpriteComponent with HasGameReference {
   final double speed;
 
   Cloud(this.speed, Sprite sprite, Vector2 position)
@@ -10,7 +10,7 @@ class Cloud extends SpriteComponent with HasGameRef {
   void update(double dt) {
     position.x += speed * dt;
 
-    if (position.x > gameRef.canvasSize.x) {
+    if (position.x > game.size.x) {
       removeFromParent();
     }
 

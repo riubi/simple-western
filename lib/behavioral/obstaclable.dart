@@ -1,29 +1,37 @@
 import 'dart:ui';
 
 import 'package:flame/components.dart';
-import 'package:simple_western/behavioral/inhiber.dart';
+import 'package:simple_western/behavioral/movement_limiter.dart';
 
-mixin Obstaclable on PositionComponent implements Inhiber {
+/// A solid object: while a mover touches it, the mover can step away from it
+/// but not further into it.
+mixin Obstaclable on PositionComponent implements MovementLimiter {
   @override
-  Offset inhib(PositionComponent movable, Offset positionDelta) {
-    if (positionDelta.dy != 0 &&
-        !_isMovementBlocked(position.y, movable.position.y, size.y,
-            movable.size.y, positionDelta.dy)) {
-      positionDelta = Offset(positionDelta.dx, 0);
+  Offset limitMovement(PositionComponent mover, Offset delta) {
+    var limited = delta;
+
+    if (limited.dy != 0 &&
+        !_overlapsAfterStepBack(
+            position.y, mover.position.y, size.y, mover.size.y, limited.dy)) {
+      limited = Offset(limited.dx, 0);
     }
 
-    if (positionDelta.dx != 0 &&
-        !_isMovementBlocked(position.x, movable.position.x, size.x,
-            movable.size.x, positionDelta.dx)) {
-      positionDelta = Offset(0, positionDelta.dy);
+    if (limited.dx != 0 &&
+        !_overlapsAfterStepBack(
+            position.x, mover.position.x, size.x, mover.size.x, limited.dx)) {
+      limited = Offset(0, limited.dy);
     }
 
-    return positionDelta;
+    return limited;
   }
 
-  bool _isMovementBlocked(
-      double pos1, double pos2, double size1, double size2, double delta) {
-    final double newPos1 = pos1 + delta;
-    return !(newPos1 > pos2 + size2 || newPos1 + size1 < pos2);
+  /// Whether the mover would still overlap the obstacle after stepping back
+  /// by [delta] along one axis. If it would not, the step goes deeper into
+  /// the obstacle.
+  bool _overlapsAfterStepBack(double obstacleStart, double moverStart,
+      double obstacleSize, double moverSize, double delta) {
+    final shiftedStart = obstacleStart + delta;
+    return !(shiftedStart > moverStart + moverSize ||
+        shiftedStart + obstacleSize < moverStart);
   }
 }

@@ -1,46 +1,52 @@
 import 'package:flame/components.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
 
+/// Gives a component hit points and tells listeners about damage and
+/// elimination.
 mixin Damageable on PositionComponent {
-  bool eliminated = false;
-  late int hp;
-  final List<void Function(int)> _onDamage = [];
-  final List<void Function()> _onEliminate = [];
+  final List<void Function(int hp)> _damageListeners = [];
+  final List<void Function()> _eliminationListeners = [];
+
+  bool _eliminated = false;
+
+  int get maxHp;
+
+  late int hp = maxHp;
+
+  bool get eliminated => _eliminated;
 
   void damage(int strength) {
-    if (eliminated) {
+    if (_eliminated) {
       return;
     }
 
     hp -= strength;
-    onDamaging(strength);
+    for (final listener in List.of(_damageListeners)) {
+      listener(hp);
+    }
 
     if (hp <= 0) {
-      eliminated = true;
+      _eliminated = true;
       onEliminating();
-    }
-  }
-
-  void onDamaging(int strength) async {
-    debugPrint('Target damaged: $strength, hp: $hp');
-    for (final fn in _onDamage) {
-      fn(hp);
     }
   }
 
   @mustCallSuper
   void onEliminating() {
-    debugPrint('Target eliminating.');
-    for (final fn in _onEliminate) {
-      fn();
+    for (final listener in List.of(_eliminationListeners)) {
+      listener();
     }
   }
 
-  void addDamageHandler(void Function(int) handler) {
-    _onDamage.add(handler);
-  }
+  void addDamageListener(void Function(int hp) listener) =>
+      _damageListeners.add(listener);
 
-  void addEliminatingHandler(void Function() handler) {
-    _onEliminate.add(handler);
-  }
+  void removeDamageListener(void Function(int hp) listener) =>
+      _damageListeners.remove(listener);
+
+  void addEliminationListener(void Function() listener) =>
+      _eliminationListeners.add(listener);
+
+  void removeEliminationListener(void Function() listener) =>
+      _eliminationListeners.remove(listener);
 }

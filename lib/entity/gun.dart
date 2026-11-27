@@ -1,63 +1,43 @@
-import 'package:flame/components.dart';
-import 'package:simple_western/behavioral/controllable.dart';
-import 'package:simple_western/config/audio_set.dart';
-import 'package:simple_western/entity/bullet.dart';
+/// Ammo bookkeeping for a revolver. Sounds and bullets are up to the owner.
+class Gun {
+  static const clipSize = 5;
 
-class Gun extends Component {
-  static const _defaultClipSize = 5;
+  final List<void Function(int bullets)> _clipListeners = [];
+  int _bullets = clipSize;
 
-  final Set<PositionComponent> _ignoreList;
-  final List<void Function(int)> _handlers = [];
+  int get bullets => _bullets;
 
-  int bulletCounts = _defaultClipSize;
-
-  Gun(this._ignoreList);
-
-  bool reload() {
-    if (bulletCounts >= _defaultClipSize) {
-      return false;
-    }
-
-    AudioSet.play(AudioSet.gunReload);
-
-    bulletCounts++;
-
-    _handleCallbacks();
-
-    return true;
-  }
-
-  bool preShoot() {
-    AudioSet.play(AudioSet.gunTrigger);
-
-    return true;
-  }
-
+  /// Spends a bullet. Returns false when the clip is empty.
   bool shoot() {
-    if (bulletCounts <= 0) {
-      AudioSet.play(AudioSet.gunEmptyClip);
+    if (_bullets <= 0) {
       return false;
     }
 
-    AudioSet.playBulletShot();
-
-    bulletCounts--;
-
-    _handleCallbacks();
-
-    var controllableParent = parent as Controllable;
-    parent!.add(Bullet(controllableParent.isTurnRight() ? 1 : -1, _ignoreList));
-
+    _bullets--;
+    _notifyClipListeners();
     return true;
   }
 
-  void addClipHandler(void Function(int) onUpdate) {
-    _handlers.add(onUpdate);
+  /// Loads one bullet. Returns false when the clip is already full.
+  bool reload() {
+    if (_bullets >= clipSize) {
+      return false;
+    }
+
+    _bullets++;
+    _notifyClipListeners();
+    return true;
   }
 
-  void _handleCallbacks() {
-    for (final handler in _handlers) {
-      handler(bulletCounts);
+  void addClipListener(void Function(int bullets) listener) =>
+      _clipListeners.add(listener);
+
+  void removeClipListener(void Function(int bullets) listener) =>
+      _clipListeners.remove(listener);
+
+  void _notifyClipListeners() {
+    for (final listener in List.of(_clipListeners)) {
+      listener(_bullets);
     }
   }
 }

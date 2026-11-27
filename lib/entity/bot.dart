@@ -1,10 +1,12 @@
 import 'dart:math';
+
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/object_state.dart';
+import 'package:simple_western/config/key_binding_set.dart';
+import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/entity/player.dart';
-import '../config/key_binging_set.dart';
-import '../config/player_animation_set.dart';
 
+/// A computer-controlled player. It drives the same states as the keyboard.
 class Bot extends Player {
   static const double _minReactionTime = 0.3;
   static const double _maxExtraReactionTime = 1.0;
@@ -16,20 +18,23 @@ class Bot extends Player {
   static const double _acceptableDistanceY = 4;
   static const double _turnThreshold = 20;
 
-  final _movementActions = [
+  static const _movementActions = [
     ObjectState.up,
     ObjectState.left,
     ObjectState.right,
-    ObjectState.down
+    ObjectState.down,
   ];
+
+  final Iterable<Player> _targets;
+  final Random _random = Random();
 
   double _timeToAction = 0;
   double _timeSinceDirectionChange = 0;
   Player? _target;
-  final List<Player> Function() _targetsFinder;
 
-  Bot(PlayerAnimationSet animationSet, this._targetsFinder)
-      : super(KeyBindingSet.bot(), animationSet);
+  Bot(PlayerAnimationSet animationSet, {required Iterable<Player> targets})
+      : _targets = targets,
+        super(KeyBindingSet.none(), animationSet);
 
   @override
   void update(double dt) {
@@ -55,16 +60,13 @@ class Bot extends Player {
   }
 
   void _findClosestTarget() {
-    final targets = _targetsFinder();
-    if (targets.isEmpty) return;
-
     double closestDistance = double.infinity;
     Player? closestPlayer;
 
-    for (final player in targets) {
+    for (final player in _targets) {
       if (player == this || player.eliminated) continue;
 
-      double distance = position.distanceTo(player.position);
+      final distance = position.distanceTo(player.position);
       if (distance < closestDistance) {
         closestDistance = distance;
         closestPlayer = player;
@@ -100,7 +102,7 @@ class Bot extends Player {
 
   void _stopAndShoot() {
     currentStates.clear();
-    _shoot();
+    _shootOrReload();
   }
 
   void _moveTowards(Player target) {
@@ -125,14 +127,14 @@ class Bot extends Player {
 
   void _wanderRandomly() {
     _timeToAction =
-        _minReactionTime + Random().nextDouble() * _maxExtraReactionTime;
-    final nextActionIndex = Random().nextInt(_movementActions.length);
-    currentStates.clear();
-    currentStates.add(_movementActions[nextActionIndex]);
+        _minReactionTime + _random.nextDouble() * _maxExtraReactionTime;
+    currentStates
+      ..clear()
+      ..add(_movementActions[_random.nextInt(_movementActions.length)]);
   }
 
-  void _shoot() {
-    if (gun.bulletCounts > 0) {
+  void _shootOrReload() {
+    if (gun.bullets > 0) {
       _timeToAction = _shootingTime;
       currentStates.add(ObjectState.shoot);
     } else {

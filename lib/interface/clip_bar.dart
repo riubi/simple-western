@@ -6,34 +6,40 @@ class ClipBar extends PositionComponent {
   static const double bulletWidth = 4;
   static const double bulletHeight = 3;
   static const double bulletSpacing = 2;
+  static const double _spentOpacity = 0.2;
 
   final Gun gun;
   final List<RectangleComponent> _bullets = [];
 
-  ClipBar(this.gun) : super() {
-    gun.addClipHandler(_onClipUpdate);
-  }
+  ClipBar(this.gun);
 
   @override
   Future<void> onLoad() async {
-    for (int i = 0; i < gun.bulletCounts; i++) {
-      var bullet = RectangleComponent(
+    for (var i = 0; i < Gun.clipSize; i++) {
+      _bullets.add(RectangleComponent(
         size: Vector2(bulletWidth, bulletHeight),
         paint: BasicPalette.yellow.paint(),
         anchor: Anchor.topCenter,
         position: Vector2(i * (bulletWidth + bulletSpacing), 0),
-      );
-
-      _bullets.add(bullet);
-      add(bullet);
+      ));
     }
 
+    gun.addClipListener(_onClipUpdate);
+    _onClipUpdate(gun.bullets);
+
+    await addAll(_bullets);
     await super.onLoad();
   }
 
-  void _onClipUpdate(int clipSize) {
-    for (int i = 0; i < _bullets.length; i++) {
-      _bullets[i].opacity = i < clipSize ? 1.0 : 0.2;
+  @override
+  void onRemove() {
+    gun.removeClipListener(_onClipUpdate);
+    super.onRemove();
+  }
+
+  void _onClipUpdate(int bullets) {
+    for (var i = 0; i < _bullets.length; i++) {
+      _bullets[i].opacity = i < bullets ? 1.0 : _spentOpacity;
     }
   }
 }

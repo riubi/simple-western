@@ -4,55 +4,77 @@ import 'package:flame/components.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:simple_western/config/audio_set.dart';
-import 'package:simple_western/interface/interface_builder.dart';
+import 'package:simple_western/audio/game_audio.dart';
+import 'package:simple_western/config/game_mode.dart';
 import 'package:simple_western/screens/guide_screen.dart';
 import 'package:simple_western/screens/splash_screen.dart';
+import 'package:simple_western/screens/widgets/game_menu.dart';
+import 'package:simple_western/screens/widgets/game_text.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-enum GameMode { pvp, pve, battle }
+/// Shows the Flutter overlays (intro, lobby, pause, game over, options,
+/// credits, guide) and pauses the game while they are open.
+class Menu extends Component with HasGameReference, KeyboardHandler {
+  static const _intro = 'IntroScreen';
+  static const _lobby = 'LobbyMenu';
+  static const _pause = 'PauseMenu';
+  static const _gameOver = 'GameOver';
+  static const _options = 'Options';
+  static const _credits = 'Credits';
+  static const _guide = 'GuideScreen';
 
-class Menu extends Component with HasGameRef, KeyboardHandler {
-  final List<Map<String, String>> _authLinks = [
-    {'label': 'LinkedIn', 'url': 'https://www.linkedin.com/in/ruslan-papina/'},
-    {'label': 'Github', 'url': 'https://github.com/riubi/simple_western'},
+  static const _logoAsset = 'assets/images/ui/logo.png';
+  static const _creditsAsset = 'assets/images/ui/credits.gif';
+  static const double _creditsWidth = 700.0;
+  static const double _creditsPadding = 60.0;
+  static const double _contactFontSize = 18.0;
+
+  static const _authorLinks = [
+    ('LinkedIn', 'https://www.linkedin.com/in/ruslan-papina/'),
+    ('Github', 'https://github.com/riubi/simple-western'),
   ];
 
-  final List<Map<String, String>> _assetsLinks = [
-    {'label': '@dara90', 'url': 'https://www.fiverr.com/dara90'},
-    {'label': '@surajrenuka', 'url': 'https://www.fiverr.com/surajrenuka'},
+  static const _assetLinks = [
+    ('@dara90', 'https://www.fiverr.com/dara90'),
+    ('@surajrenuka', 'https://www.fiverr.com/surajrenuka'),
   ];
 
-  static const lobbyAsset = 'assets/images/ui/logo.png';
-  static const creditsAsset = 'assets/images/ui/credits.gif';
-  static const double creditsWidth = 700.0;
-  static const double creditsPadding = 60.0;
-  static const double contactFontSize = 18.0;
-
-  final void Function() _pvpInit;
-  final void Function() _pveInit;
-  final void Function() _teamBattleInit;
-  final void Function() _gameStop;
+  final List<GameMode> _modes;
+  final GameAudio _audio;
+  final bool _isTouchDevice;
+  final void Function(GameMode mode) _onStart;
+  final void Function() _onStop;
 
   bool _guideSeen = false;
-  bool _isMenuHiddable = false;
+  bool _canPause = false;
 
-  Menu(this._pvpInit, this._pveInit, this._teamBattleInit, this._gameStop);
+  Menu({
+    required List<GameMode> modes,
+    required GameAudio audio,
+    required bool isTouchDevice,
+    required void Function(GameMode mode) onStart,
+    required void Function() onStop,
+  })  : _modes = modes,
+        _audio = audio,
+        _isTouchDevice = isTouchDevice,
+        _onStart = onStart,
+        _onStop = onStop;
 
   @override
   FutureOr<void> onLoad() {
     final overlays = {
-      'LobbyMenu': _lobbyMenuBuilder,
-      'PauseMenu': _pauseMenuBuilder,
-      'GameOver': _gameOverMenuBuilder,
-      'Options': _optionsMenuBuilder,
-      'Credits': _creditsMenuBuilder,
-      'GuideScreen': _controlGuideBuilder,
-      'IntroScreen': _introBuilder,
+      _intro: _buildIntro,
+      _lobby: _buildLobby,
+      _pause: _buildPause,
+      _gameOver: _buildGameOver,
+      _options: _buildOptions,
+      _credits: _buildCredits,
+      _guide: _buildGuide,
     };
 
-    overlays.forEach((key, builder) => gameRef.overlays.addEntry(key, builder));
+    overlays.forEach(game.overlays.addEntry);
 
-    _openOverlay('IntroScreen');
+    _openOverlay(_intro);
 
     return super.onLoad();
   }
@@ -60,171 +82,151 @@ class Menu extends Component with HasGameRef, KeyboardHandler {
   @override
   bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     if (keysPressed.contains(LogicalKeyboardKey.escape)) {
-      toggleMenu();
+      togglePause();
     }
     return true;
   }
 
-  void _startGame(GameMode mode) {
-    _isMenuHiddable = true;
-    _closeOverlay();
-
-    switch (mode) {
-      case GameMode.pvp:
-        _pvpInit();
-        break;
-      case GameMode.pve:
-        _pveInit();
-        break;
-      case GameMode.battle:
-        _teamBattleInit();
-        break;
+  void togglePause() {
+    if (!_canPause) {
+      return;
     }
 
-    gameRef.resumeEngine();
-
-    if (!_guideSeen) {
-      _guideSeen = true;
-      _openOverlay('GuideScreen');
+    if (game.overlays.isActive(_pause)) {
+      _closeOverlay();
+    } else {
+      _openOverlay(_pause);
     }
   }
 
-  void _openOverlay(String overlay) {
-    gameRef.overlays.clear();
-    gameRef.overlays.add(overlay);
-    gameRef.pauseEngine();
-  }
-
-  void _closeOverlay() {
-    gameRef.overlays.clear();
-    gameRef.resumeEngine();
-  }
-
-  void toggleMenu() {
-    if (!_isMenuHiddable) return;
-    gameRef.overlays.isActive('PauseMenu')
-        ? _closeOverlay()
-        : _openOverlay('PauseMenu');
-  }
-
-  void onIntroTap() {
-    openLobbyMenu();
-    AudioSet.playIntro();
-  }
-
-  void openLobbyMenu() {
-    _isMenuHiddable = false;
-    _gameStop();
-    _openOverlay('LobbyMenu');
-    gameRef.resumeEngine();
+  void openLobby() {
+    _canPause = false;
+    _onStop();
+    _openOverlay(_lobby);
+    game.resumeEngine();
   }
 
   void openEndGameMenu() {
-    _isMenuHiddable = false;
-    _openOverlay('GameOver');
+    _canPause = false;
+    _openOverlay(_gameOver);
   }
 
-  Map<String, VoidCallback> _baseMenuButtons() => {
-        'Duel vs Bot': () => _startGame(GameMode.pve),
-        'Players Duel': () => _startGame(GameMode.pvp),
-        'Team Showdown': () => _startGame(GameMode.battle),
+  void _startGame(GameMode mode) {
+    _canPause = true;
+    _closeOverlay();
+    _onStart(mode);
+
+    if (!_guideSeen) {
+      _guideSeen = true;
+      _openOverlay(_guide);
+    }
+  }
+
+  void _onIntroDismissed() {
+    openLobby();
+    _audio.playMusic(Music.intro);
+  }
+
+  void _openOverlay(String overlay) {
+    game.overlays.clear();
+    game.overlays.add(overlay);
+    game.pauseEngine();
+  }
+
+  void _closeOverlay() {
+    game.overlays.clear();
+    game.resumeEngine();
+  }
+
+  Map<String, VoidCallback> _modeButtons() => {
+        for (final mode in _modes) mode.title: () => _startGame(mode),
       };
 
-  Widget _introBuilder(BuildContext context, Game game) =>
-      SplashScreen(onDismiss: onIntroTap).build(context);
-
-  Widget _lobbyMenuBuilder(BuildContext context, Game game) =>
-      InterfaceBuilder.buildMenu(
-        _baseMenuButtons()
-          ..addAll({
-            'OPTIONS': _menuSwitcher('Options'),
-            'CREDITS': _menuSwitcher('Credits')
-          }),
-        header: Image.asset(lobbyAsset, width: 600),
+  Widget _buildIntro(BuildContext context, Game game) => SplashScreen(
+        onDismiss: _onIntroDismissed,
+        isTouchDevice: _isTouchDevice,
       );
 
-  Widget _pauseMenuBuilder(BuildContext context, Game game) =>
-      InterfaceBuilder.buildMenu(
-        _baseMenuButtons()
-          ..addAll({
-            'Control Guide': _menuSwitcher('GuideScreen'),
-            'TO LOBBY': openLobbyMenu
-          }),
+  Widget _buildLobby(BuildContext context, Game game) => GameMenu(
+        header: Image.asset(_logoAsset, width: 600),
+        buttons: {
+          ..._modeButtons(),
+          'OPTIONS': () => _openOverlay(_options),
+          'CREDITS': () => _openOverlay(_credits),
+        },
+      );
+
+  Widget _buildPause(BuildContext context, Game game) => GameMenu(
         title: 'PAUSED',
+        buttons: {
+          ..._modeButtons(),
+          'Control Guide': () => _openOverlay(_guide),
+          'TO LOBBY': openLobby,
+        },
       );
 
-  Widget _gameOverMenuBuilder(BuildContext context, Game game) =>
-      InterfaceBuilder.buildMenu(
-        _baseMenuButtons()..addAll({'TO LOBBY': openLobbyMenu}),
+  Widget _buildGameOver(BuildContext context, Game game) => GameMenu(
         title: 'Game Over',
+        buttons: {..._modeButtons(), 'TO LOBBY': openLobby},
       );
 
-  Widget _optionsMenuBuilder(BuildContext context, Game game) {
-    String audioSwitcher =
-        AudioSet.isEnabled() ? 'DISABLE AUDIO' : 'ENABLE AUDIO';
+  Widget _buildOptions(BuildContext context, Game game) => GameMenu(
+        title: 'OPTIONS',
+        buttons: {
+          _audio.isEnabled ? 'DISABLE AUDIO' : 'ENABLE AUDIO': () {
+            _audio.toggle();
+            _openOverlay(_options);
+          },
+          'BACK': () => _openOverlay(_lobby),
+        },
+      );
 
-    return InterfaceBuilder.buildMenu({
-      audioSwitcher: () {
-        AudioSet.toggle();
-        _openOverlay('Options');
-      },
-      'BACK': _menuSwitcher('LobbyMenu'),
-    }, title: 'OPTIONS');
-  }
-
-  Widget _creditsMenuBuilder(BuildContext context, Game game) =>
-      InterfaceBuilder.buildMenu(
-        {'BACK': _menuSwitcher('LobbyMenu')},
+  Widget _buildCredits(BuildContext context, Game game) => GameMenu(
         title: 'CREDITS',
         header: Column(
-          textDirection: TextDirection.ltr,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.all(creditsPadding),
-              child: Image.asset(creditsAsset, width: creditsWidth),
+              padding: const EdgeInsets.all(_creditsPadding),
+              child: Image.asset(_creditsAsset, width: _creditsWidth),
             ),
-            _prepareCreditsText(),
+            _contactText('Created by: Papina Ruslan'),
+            _linkLine('Contacts: clu@tut.by, ', _authorLinks),
+            _linkLine('Assets created by: ', _assetLinks),
           ],
         ),
+        buttons: {'BACK': () => _openOverlay(_lobby)},
       );
 
-  Widget _controlGuideBuilder(BuildContext context, Game game) =>
-      GuideScreen(() {
-        game.overlays.clear();
-        game.resumeEngine();
-      }).build(context);
+  Widget _buildGuide(BuildContext context, Game game) => GuideScreen(
+        onDismiss: _closeOverlay,
+        isTouchDevice: _isTouchDevice,
+      );
 
-  Text _prepareCreditsText() => Text.rich(
-        TextSpan(
-          text: '',
-          style: InterfaceBuilder.buildStyle(false,
-              fontSize: contactFontSize, fontFamily: null),
-          children: [
-            const TextSpan(text: 'Created by: Papina Ruslan\n'),
-            _buildLinkText('Contacts: clu@tut.by, ', _authLinks),
-            const TextSpan(text: '\n'),
-            _buildLinkText('Assets created by: ', _assetsLinks),
+  Widget _contactText(String text) =>
+      GameText(text, fontSize: _contactFontSize, fontFamily: null);
+
+  Widget _linkLine(String title, List<(String, String)> links) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _contactText(title),
+          for (final (index, (label, url)) in links.indexed) ...[
+            if (index > 0) _contactText(', '),
+            TapText(
+              label,
+              isTitle: true,
+              fontSize: _contactFontSize,
+              fontFamily: null,
+              onTap: () => unawaited(_openUrl(url)),
+            ),
           ],
-        ),
+        ],
       );
 
-  void Function() _menuSwitcher(String title) => () => _openOverlay(title);
-
-  TextSpan _buildLinkText(String title, List<Map<String, String>> mapLinks) {
-    List<TextSpan> links = [];
-
-    for (var i = 0; i < mapLinks.length; i++) {
-      links.add(InterfaceBuilder.buildUrl(
-          mapLinks[i]['label']!, mapLinks[i]['url']!));
-
-      if (i != mapLinks.length - 1) {
-        links.add(const TextSpan(text: ', '));
-      }
+  static Future<void> _openUrl(String link) async {
+    final url = Uri.parse(link);
+    if (!await launchUrl(url)) {
+      debugPrint('Could not launch $url');
     }
-
-    return TextSpan(
-      text: title,
-      children: links,
-    );
   }
 }

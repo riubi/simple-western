@@ -5,16 +5,22 @@ and test your skills in fast-paced shootouts!
 
 [🎮 Play the demo](https://western.clu.by/)
 
-![Gameplay Screenshot](assets/images/ui/screenshot.png)
+![Gameplay Screenshot](docs/screenshot.png)
 
 ---
 
 ## 🕹 **Controls**
 
-| Player         | Movement     | Shoot   | Reload  |
-|---------------|-------------|---------|---------|
-| **P1 (Left)**  | `WASD`       | `Q`     | `E`     |
-| **P2 (Right)** | `Arrow Keys` | `Shift` | `Enter` |
+| Player         | Movement     | Shoot         | Reload  | Pause    |
+|----------------|--------------|---------------|---------|----------|
+| **P1 (Left)**  | `WASD`       | `Space`       | `R`     | `Esc`    |
+| **P2 (Right)** | `Arrow Keys` | `Right Shift` | `Enter` | `Esc`    |
+
+### 📱 Phones and tablets
+
+The game also runs on touch screens, in landscape. Move with the stick in the bottom-left corner, shoot and reload
+with the buttons on the right, pause with `II`. On touch screens only *Duel vs Bot* is available, since the other
+modes need two players on one keyboard.
 
 💡 **Tip**: Watch your ammo! Running out in the middle of a duel can be deadly.
 
@@ -61,3 +67,12 @@ flutter run
 flutter build web
 ```
 
+### ✅ Checks
+
+The same checks run in CI on every pull request:
+
+```sh
+dart format --output=none --set-exit-if-changed lib test
+dart analyze --fatal-infos
+flutter test
+```

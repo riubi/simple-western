@@ -16,12 +16,16 @@ class CommonObject extends PositionComponent
     size = Vector2(_asset.hitbox.$1, _asset.hitbox.$2);
     final sprite = await Sprite.load(_asset.asset);
     final spriteSize = sprite.originalSize / 2;
-    final spriteComponent = SpriteComponent(sprite: sprite, size: spriteSize)
-      ..position
-      ..y = size.y - spriteSize.y - 1
-      ..x = size.x / 2 - spriteSize.x / 2;
+    final spriteComponent = SpriteComponent(
+      sprite: sprite,
+      size: spriteSize,
+      position: Vector2(
+        size.x / 2 - spriteSize.x / 2,
+        size.y - spriteSize.y - 1,
+      ),
+    );
 
-    await addAll({RectangleHitbox(isSolid: true), spriteComponent});
+    await addAll([RectangleHitbox(isSolid: true), spriteComponent]);
 
     await super.onLoad();
   }

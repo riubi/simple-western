@@ -2,16 +2,17 @@ import 'dart:math';
 
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
+import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/behavioral/controllable.dart';
 import 'package:simple_western/behavioral/damageable.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
-import 'package:simple_western/config/audio_set.dart';
-import 'package:simple_western/config/key_binging_set.dart';
+import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/gun.dart';
 import 'package:simple_western/entity/player_animation.dart';
+import 'package:simple_western/game_app.dart';
 import 'package:simple_western/interface/floating_text.dart';
 
 class Player extends PositionComponent
@@ -21,27 +22,15 @@ class Player extends PositionComponent
         Prioritized,
         Damageable,
         CollisionCallbacks,
-        HasGameRef {
+        HasGameReference<GameApp> {
   static const _xSpeed = 180;
   static const _ySpeed = 120;
+  static const _maxHp = 6;
+  static const _deathPhraseChance = 40;
   static final _defaultSize = Vector2(21, 27);
   static final _bulletOffset = Vector2(32, 8);
 
-  static final _deathPhraseChance = 40;
-
-  @override
-  late final PlayerAnimation animation;
-
-  late final RectangleHitbox hitBox = RectangleHitbox(isSolid: true);
-  late final Gun gun = Gun({this});
-
-  @override
-  // ignore: overridden_fields
-  int hp = 6;
-
-  var label = '';
-
-  final List<String> _helloPhrases = [
+  static const _helloPhrases = [
     "Let's see who's faster!",
     'Fastest gun win!',
     "Ain't my first rodeo..",
@@ -50,7 +39,7 @@ class Player extends PositionComponent
     "You'll eat dust!",
   ];
 
-  final List<String> _deathPhrases = [
+  static const _deathPhrases = [
     'Tell my horse...\nI love her...',
     'Tell my cow...\nI’m not coming home...',
     "I ain't dead...\nyet...",
@@ -61,15 +50,27 @@ class Player extends PositionComponent
     'Somebody avenge me!',
   ];
 
+  @override
+  late final PlayerAnimation animation;
+
+  late final RectangleHitbox hitBox = RectangleHitbox(isSolid: true);
+  final Gun gun = Gun();
+  final String label;
+
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
       {this.label = ''})
       : super(size: _defaultSize) {
     initControl(_xSpeed, _ySpeed, keySet, () => animation.isBlocked);
 
-    add(gun..addClipHandler(_sayWhenNoAmmo));
+    gun.addClipListener(_sayWhenNoAmmo);
 
     animation = PlayerAnimation(
-        size, currentStates, gun.preShoot, gun.shoot, gun.reload, animationSet);
+      size,
+      currentStates,
+      animationSet,
+      onShoot: _shoot,
+      onReload: _reload,
+    );
   }
 
   static Player createFirst() =>
@@ -80,28 +81,19 @@ class Player extends PositionComponent
           label: '2');
 
   @override
-  Future<void> onLoad() async {
-    await addAll({animation, hitBox});
-    await super.onLoad();
-  }
+  int get maxHp => _maxHp;
 
   @override
-  void onChildrenChanged(Component child, ChildrenChangeType type) {
-    if (type == ChildrenChangeType.added && child is Bullet) {
-      child.parent = parent!;
-
-      child.position = position + _bulletOffset;
-      if (isTurnLeft()) {
-        child.position.x -= animation.size.x / 2 + _bulletOffset.x;
-      }
-    }
+  Future<void> onLoad() async {
+    await addAll([animation, hitBox]);
+    await super.onLoad();
   }
 
   @override
   void onEliminating() {
     super.onEliminating();
 
-    AudioSet.play(AudioSet.manDeath);
+    game.audio.play(Sound.death);
 
     _sayEliminatingPhrase();
     hitBox.size.y /= 2;
@@ -116,17 +108,44 @@ class Player extends PositionComponent
   void sayHello() =>
       sayPhrase(_helloPhrases[Random().nextInt(_helloPhrases.length)]);
 
-  void _sayWhenNoAmmo(int clipSize) {
-    if (clipSize == 0) {
+  void _shoot() {
+    if (!gun.shoot()) {
+      game.audio.play(Sound.emptyClip);
+      return;
+    }
+
+    game.audio.playShot();
+
+    final bullet = Bullet(isTurnRight() ? 1 : -1, shooter: this)
+      ..position = _bulletSpawnPoint();
+    parent?.add(bullet);
+  }
+
+  void _reload() {
+    if (gun.reload()) {
+      game.audio.play(Sound.reload);
+    }
+  }
+
+  Vector2 _bulletSpawnPoint() {
+    final spawnPoint = position + _bulletOffset;
+    if (isTurnLeft()) {
+      spawnPoint.x -= animation.size.x / 2 + _bulletOffset.x;
+    }
+    return spawnPoint;
+  }
+
+  void _sayWhenNoAmmo(int bullets) {
+    if (bullets == 0) {
       sayPhrase('No Ammo!');
     }
   }
 
   void _sayEliminatingPhrase() {
-    if (_hasTargeted(_deathPhraseChance)) {
+    if (_rollChance(_deathPhraseChance)) {
       sayPhrase(_deathPhrases[Random().nextInt(_deathPhrases.length)]);
     }
   }
 
-  bool _hasTargeted(int chance) => Random().nextInt(100) <= chance;
+  bool _rollChance(int percent) => Random().nextInt(100) <= percent;
 }
