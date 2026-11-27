@@ -53,12 +53,13 @@ jobs:
       - name: Install GNU Parallel
         run: sudo apt-get install -y parallel
 
+      # Log in over TLS (explicit FTPS): plain FTP logins get "530 Access denied".
       - name: Upload Archive to FTP and Install
         run: |
           echo "Finding all files in build directory..."
           find build/web -type f > files.txt
           echo "Uploading files in parallel..."
-          cat files.txt | parallel -j4 "curl --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
+          cat files.txt | parallel -j4 "curl --ssl-reqd --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
