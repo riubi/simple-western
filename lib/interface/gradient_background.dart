@@ -7,20 +7,22 @@ class GradientBackground extends PositionComponent {
 
   GradientBackground(this._from, this._to) : super(anchor: Anchor.bottomCenter);
 
+  final Paint _paint = Paint();
+  Size? _paintedSize;
+
   @override
   void render(Canvas canvas) {
     final rect = Rect.fromLTWH(0, 0, size.x, size.y);
-    final gradient = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        _from,
-        _to,
-      ],
-    );
+    // The shader only changes with the size, so it isn't remade every frame.
+    if (_paintedSize != rect.size) {
+      _paintedSize = rect.size;
+      _paint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [_from, _to],
+      ).createShader(rect);
+    }
 
-    final paint = Paint()..shader = gradient.createShader(rect);
-
-    canvas.drawRect(rect, paint);
+    canvas.drawRect(rect, _paint);
   }
 }

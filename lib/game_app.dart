@@ -1,4 +1,3 @@
-import 'package:flame/collisions.dart';
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:simple_western/audio/game_audio.dart';
@@ -11,8 +10,7 @@ import 'package:simple_western/interface/touch_controls.dart';
 import 'package:simple_western/scene/match.dart';
 import 'package:simple_western/screens/menu.dart';
 
-class GameApp extends FlameGame
-    with HasKeyboardHandlerComponents, HasCollisionDetection {
+class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   final GameAudio audio = GameAudio();
   final bool isTouchDevice;
 
@@ -21,9 +19,7 @@ class GameApp extends FlameGame
   TouchControls? _touchControls;
 
   GameApp({bool? isTouchDevice})
-      : isTouchDevice = isTouchDevice ?? Platforms.isTouchDevice() {
-    collisionDetection = StandardCollisionDetection();
-  }
+      : isTouchDevice = isTouchDevice ?? Platforms.isTouchDevice();
 
   /// Two people can't share a phone screen, so touch devices get solo modes.
   List<GameMode> get availableModes => [
