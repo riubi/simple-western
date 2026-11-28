@@ -2,7 +2,7 @@
   "name": "Simple Western",
   "short_name": "Simple Western",
   "start_url": ".",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#0175C2",
   "theme_color": "#0175C2",
   "description": "2D pixel-art western shooter.",
