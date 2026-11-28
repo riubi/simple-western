@@ -10,7 +10,9 @@ class Cloud extends SpriteComponent with HasGameReference {
   void update(double dt) {
     position.x += speed * dt;
 
-    if (position.x > game.size.x) {
+    // The position is relative to the sky, whose middle is in the middle of
+    // the screen, so the screen's right edge is checked on screen.
+    if (absoluteTopLeftPosition.x > game.size.x) {
       removeFromParent();
     }
 

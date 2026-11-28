@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
+import 'package:flame/effects.dart';
+import 'package:flutter/material.dart' show Colors;
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/behavioral/controllable.dart';
 import 'package:simple_western/behavioral/damageable.dart';
@@ -9,6 +11,7 @@ import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/gun.dart';
 import 'package:simple_western/entity/player_animation.dart';
@@ -28,7 +31,19 @@ class Player extends PositionComponent
   static const _maxHp = 6;
   static const _deathPhraseChance = 40;
   static final _defaultSize = Vector2(21, 27);
-  static final _bulletOffset = Vector2(32, 8);
+
+  /// Where the drawn gun's muzzle and the hand holding it during a reload
+  /// are, from the middle of the body and from its top.
+  static const _muzzleReach = 19.0;
+  static const _muzzleHeight = 11.5;
+  static const _handReach = 8.0;
+  static const _handHeight = 11.0;
+
+  static const _flashTime = .05;
+  static const _flashFadeTime = .08;
+  static const _flinchDistance = 2.0;
+  static const _flinchTime = .05;
+  static const _flinchReturnTime = .1;
 
   static const _helloPhrases = [
     "Let's see who's faster!",
@@ -70,6 +85,8 @@ class Player extends PositionComponent
       animationSet,
       onShoot: _shoot,
       onReload: _reload,
+      onStep: _kickUpDust,
+      onFall: _hitTheGround,
     );
   }
 
@@ -102,6 +119,26 @@ class Player extends PositionComponent
     dead();
   }
 
+  /// 1 when facing right, -1 when facing left.
+  double get facing => isTurnRight() ? 1 : -1;
+
+  /// Shows a hit by a bullet flying in [direction] (1 right, -1 left): the
+  /// sprite flashes and is pushed back a little. Both effects end where they
+  /// started, so hits that overlap add up and still leave the sprite in place.
+  void flinch(double direction) {
+    animation
+      ..add(ColorEffect(
+        Colors.white,
+        EffectController(duration: _flashTime, reverseDuration: _flashFadeTime),
+        opacityTo: .85,
+      ))
+      ..add(MoveByEffect(
+        Vector2(direction * _flinchDistance, 0),
+        EffectController(
+            duration: _flinchTime, reverseDuration: _flinchReturnTime),
+      ));
+  }
+
   void sayPhrase(String phrase) =>
       add(FloatingText(phrase, Vector2(size.x / 2, -10)));
 
@@ -116,24 +153,42 @@ class Player extends PositionComponent
 
     game.audio.playShot();
 
-    final bullet = Bullet(isTurnRight() ? 1 : -1, shooter: this)
-      ..position = _bulletSpawnPoint();
-    parent?.add(bullet);
+    final muzzle = _pointAhead(_muzzleReach, _muzzleHeight);
+    _addToArena(
+        PixelEffects.muzzleFlash(muzzle, facing, priority: priority + 1));
+    _addToArena(Bullet(facing, shooter: this)
+      ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2)
+      ..priority = priority + 1);
   }
 
   void _reload() {
     if (gun.reload()) {
       game.audio.play(Sound.reload);
+      _addToArena(PixelEffects.casing(
+          _pointAhead(_handReach, _handHeight), facing,
+          priority: priority + 1));
     }
   }
 
-  Vector2 _bulletSpawnPoint() {
-    final spawnPoint = position + _bulletOffset;
-    if (isTurnLeft()) {
-      spawnPoint.x -= animation.size.x / 2 + _bulletOffset.x;
-    }
-    return spawnPoint;
-  }
+  void _kickUpDust() => _addToArena(PixelEffects.dust(
+        _pointAhead(-3, size.y),
+        priority: priority - 1,
+      ));
+
+  void _hitTheGround() => _addToArena(PixelEffects.dust(
+        _pointAhead(0, size.y),
+        priority: priority + 1,
+        count: 8,
+        spread: 14,
+      ));
+
+  /// A point [reach] ahead of the middle of the body, in the direction the
+  /// player faces, and [height] below its top.
+  Vector2 _pointAhead(double reach, double height) =>
+      position + Vector2(size.x / 2 + reach * facing, height);
+
+  /// Effects and bullets go to the arena, so they don't follow the player.
+  void _addToArena(Component component) => parent?.add(component);
 
   void _sayWhenNoAmmo(int bullets) {
     if (bullets == 0) {
