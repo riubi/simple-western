@@ -81,6 +81,46 @@
 <body>
   <span class="loader"></span>
 
+  <script>
+    // On phones and tablets a tap in landscape opens the game in full screen
+    // (again after leaving it) and keeps the screen in landscape where the
+    // browser allows. Browsers only grant full screen in response to a tap,
+    // so turning the device alone can't do it. iPhone Safari has no full
+    // screen for pages: there it comes from adding the game to the home
+    // screen, see manifest.json.
+    (function () {
+      var page = document.documentElement;
+      var requestFullscreen = page.requestFullscreen || page.webkitRequestFullscreen;
+      if (!requestFullscreen || !window.matchMedia('(pointer: coarse)').matches) return;
+
+      var landscape = window.matchMedia('(orientation: landscape)');
+      var askedThisTap = false;
+
+      function enterFullscreen() {
+        if (askedThisTap || !landscape.matches ||
+            document.fullscreenElement || document.webkitFullscreenElement) {
+          return;
+        }
+        // Browsers hand the tap's permission to pointerup or only to click:
+        // ask on whichever comes with it, once per tap.
+        if (navigator.userActivation && !navigator.userActivation.isActive) return;
+
+        askedThisTap = true;
+        Promise.resolve(requestFullscreen.call(page, { navigationUI: 'hide' }))
+          .then(function () {
+            if (screen.orientation && screen.orientation.lock) {
+              return screen.orientation.lock('landscape');
+            }
+          })
+          .catch(function () {});
+      }
+
+      window.addEventListener('pointerdown', function () { askedThisTap = false; }, true);
+      window.addEventListener('pointerup', enterFullscreen, true);
+      window.addEventListener('click', enterFullscreen, true);
+    })();
+  </script>
+
   <script src="flutter_bootstrap.js" async></script>
 
   <!-- Google tag (gtag.js) -->
