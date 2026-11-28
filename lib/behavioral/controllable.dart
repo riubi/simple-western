@@ -1,13 +1,17 @@
-import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flutter/services.dart';
+import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/movement_limiter.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 
-mixin Controllable on PositionComponent
-    implements CollisionCallbacks, KeyboardHandler {
+mixin Controllable on PositionComponent implements KeyboardHandler {
   final Set<ObjectState> currentStates = {};
+
+  /// How fast the mover went in the last update, as a share of its speed
+  /// across: 1 running sideways, less going up or down, 0 when it stood or
+  /// pushed against something.
+  double pace = 0;
 
   late final Map<ObjectState, Offset Function(Offset)> _stateToMoveFunctionMap;
   late final bool Function() _isBlocked;
@@ -39,7 +43,8 @@ mixin Controllable on PositionComponent
   void update(double dt) {
     super.update(dt);
 
-    if (_isDeadOrBlocked()) {
+    if (_isDeadOrBlocked() || dt <= 0) {
+      pace = 0;
       return;
     }
 
@@ -52,6 +57,8 @@ mixin Controllable on PositionComponent
     offset = _applyMovementLimits(offset);
 
     _updatePosition(offset);
+
+    pace = offset.distance / dt / _xSpeed;
   }
 
   @override
@@ -116,14 +123,34 @@ mixin Controllable on PositionComponent
     }
   }
 
+  /// Checks the step against the arena border and every obstacle next to
+  /// the mover, first across and then up or down with the across part
+  /// taken, so it slides along what it pushes against.
   Offset _applyMovementLimits(Offset offset) {
-    if (isColliding) {
-      activeCollisions
-          .whereType<MovementLimiter>()
-          .forEach((limiter) => offset = limiter.limitMovement(this, offset));
+    final arena = parent;
+    if (arena == null) {
+      return offset;
     }
 
-    return offset;
+    final limiters = [
+      if (arena is MovementLimiter) arena as MovementLimiter,
+      for (final child in arena.children.whereType<MovementLimiter>())
+        if (child != this) child,
+    ];
+
+    var footprint = this.footprint;
+    var dx = offset.dx;
+    for (final limiter in limiters) {
+      dx = limiter.limitMovement(footprint, Offset(dx, 0)).dx;
+    }
+    footprint = footprint.translate(dx, 0);
+
+    var dy = offset.dy;
+    for (final limiter in limiters) {
+      dy = limiter.limitMovement(footprint, Offset(0, dy)).dy;
+    }
+
+    return Offset(dx, dy);
   }
 
   void _updatePosition(Offset offset) {

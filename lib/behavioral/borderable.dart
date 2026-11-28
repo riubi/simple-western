@@ -1,32 +1,19 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/movement_limiter.dart';
 
-/// Keeps movers inside the component's bounds.
+/// Keeps movers inside the component's bounds. Its children move in its
+/// coordinates, so the bounds start at zero.
 mixin Borderable on PositionComponent implements MovementLimiter {
   @override
-  Offset limitMovement(PositionComponent mover, Offset delta) {
-    var limited = delta;
+  Offset limitMovement(Rect mover, Offset delta) => Offset(
+        _limit(delta.dx, mover.left, mover.right, size.x),
+        _limit(delta.dy, mover.top, mover.bottom, size.y),
+      );
 
-    if (limited.dy != 0) {
-      final top = mover.position.y + limited.dy;
-      final bottom = top + mover.size.y;
-
-      if (top < 0 || bottom > size.y) {
-        limited = Offset(limited.dx, 0);
-      }
-    }
-
-    if (limited.dx != 0) {
-      final left = mover.position.x + limited.dx;
-      final right = left + mover.size.x;
-
-      if (left < 0 || right > size.x) {
-        limited = Offset(0, limited.dy);
-      }
-    }
-
-    return limited;
-  }
+  /// A mover that is somehow outside can only come back in.
+  static double _limit(double delta, double start, double end, double size) =>
+      delta.clamp(min(0, -start), max(0, size - end)).toDouble();
 }

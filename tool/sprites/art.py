@@ -45,45 +45,45 @@ HEADS = {
         "......kkkk......",
         "......khHk......",
         ".....kHhHHk.....",
-        ".....kHHHHk.....",
-        ".kkkkHHHHHHkkk..",
-        "...kskSSSssk....",
-        "...kSSSFFFFk.k..",
-        "....kFFFFFVVk...",
-        "................",
+        ".....kHHHHHk....",
+        "..kkkHHHHHHkkk..",
+        "....kskSSSssk...",
+        "....kSkSFFFFk...",
+        ".....kFFFFFFk...",
+        "......kkkkkk....",
     ],
     'sheriff': [
         ".....kkkkkk.....",
-        "....kHHkkHHk....",
+        "....kHHHhHHk....",
         "....kHHHHHHk....",
         "....khhhhhhk....",
         ".kkkHHHHHHHHkkk.",
-        "....kskSSSSSk...",
-        "....kSkSSkSSk...",
-        ".....kSFFFFSk...",
-        "......kkSSSk....",
+        "....kskSSSSk....",
+        "....kSkSSSSSk...",
+        "....kSSFFFFSk...",
+        ".....kkSSSSk....",
     ],
     'bandit': [
-        "................",
-        ".....kkkkkk.....",
-        ".....kHHHHk.....",
-        ".....khhhhk.....",
-        "..kkkHHHHHHkkk..",
+        "......kkkkk.....",
+        ".....kHHHHHk....",
+        ".....kHHHHHk....",
+        ".....khhhhhk....",
+        "..kkkHHHHHHHkk..",
         "....kskSSSSk....",
-        "....kSkkSSkk....",
+        "....kSkSSSSSk...",
         "....kAAAAAAAk...",
-        ".....kAAAAAk.Ak.",
+        ".....kAAAAAk....",
     ],
     'ranger': [
         "......kkkkk.....",
         ".....kHhHHHk....",
         ".....kHHHHHk....",
-        "....khhhhhhhk...",
-        ".kkkHHHHHHHHHkk.",
-        "...kFFkSSSSk....",
-        "...kFFkSkSSk....",
-        "...kFFFkSSSk....",
-        "...kFFk.kkk.....",
+        ".....khhhhhk....",
+        "..kkkHHHHHHHkk..",
+        "....kFkSSSSk....",
+        "....kFkSSSSSk...",
+        "....kFSSFFFSk...",
+        ".....kkSSSSk....",
     ],
 }
 
@@ -92,15 +92,15 @@ HEADS = {
 # 9 rows from row 20.
 
 _STAND_LEGS = [
-    "........kppkPPPBk.......",
+    "........kppkkPBk........",
     "........kpk..kPk........",
-    "........kook.kOOk.......",
+    ".......kook..kOOk.......",
 ]
 
 _WIDE_LEGS = [
-    "........kppkPPPPk.......",
-    ".......kpk....kPk.......",
-    ".......kook...kOOk......",
+    "........kppkkPPk........",
+    ".......kppk..kPPk.......",
+    "......kook....kOOk......",
 ]
 
 _STAND = dict(chest=(14, 22), body=[
@@ -158,40 +158,40 @@ _RUN_DOWN = [
 RUN = [
     # The near foot lands ahead.
     dict(head=(1, 0), chest=(15, 22), body=_RUN_ARMS_BACK + [
-        ".........kpkPPPPk.......",
-        ".........kpk..kPPk......",
-        "........kook...kOOk.....",
+        ".........kppkPPk........",
+        "........kpk...kPPk......",
+        ".......kook....kOOk.....",
     ]),
     # Down on the near leg as the far knee comes through.
     dict(head=(1, 1), chest=(15, 23), body=_RUN_DOWN + [
-        ".........kPPPkppk.......",
+        ".........kPPkppk........",
         "..........kPPkook.......",
-        "..........kOOOk.........",
+        "..........kOOk..........",
     ]),
     # Pushing off: the near leg trails, the far one reaches ahead.
     dict(head=(1, -1), chest=(15, 21), body=_RUN_ARMS_FRONT[1:] + [
-        ".........kPPkpppk.......",
-        "........kPPk...kpk......",
-        ".......kOOk.....kook....",
+        ".........kPPkppk........",
+        "........kPPk..kppk......",
+        ".......kOOk....kook.....",
         "........................",
     ]),
     # The far foot lands ahead.
     dict(head=(1, 0), chest=(15, 22), body=_RUN_ARMS_FRONT + [
-        ".........kPkppppk.......",
-        ".........kPk..kppk......",
-        "........kOOk...kook.....",
+        ".........kPPkppk........",
+        "........kPk...kppk......",
+        ".......kOOk....kook.....",
     ]),
     # Down on the far leg as the near knee comes through.
     dict(head=(1, 1), chest=(15, 23), body=_RUN_DOWN + [
-        ".........kpppkPPk.......",
+        ".........kppkPPk........",
         "..........kppkOOk.......",
-        "..........kookk.........",
+        "..........kook..........",
     ]),
     # Pushing off: the far leg trails, the near one reaches ahead.
     dict(head=(1, -1), chest=(15, 21), body=_RUN_ARMS_BACK[1:] + [
-        ".........kppkPPPk.......",
-        "........kppk...kPk......",
-        ".......kook.....kOOk....",
+        ".........kppkPPk........",
+        "........kppk..kPPk......",
+        ".......kook....kOOk.....",
         "........................",
     ]),
 ]
@@ -329,9 +329,9 @@ DEATH = [
         ".....kVVVCCVVVk.kk......",
         "....kSkVVCCVVkkSk.......",
         "......kBBYBBBk..........",
-        "......kppkPPPPk.........",
-        "......kpk...kPPk........",
-        ".....kook....kOOk.......",
+        "......kppkkPPk..........",
+        ".....kppk...kPPk........",
+        "....kook.....kOOk.......",
     ]),
     # On the knees.
     dict(head=(-2, 3), hat=(2, -4), body=[

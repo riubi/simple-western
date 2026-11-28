@@ -2,8 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/entity/player_animation.dart';
 
-PlayerAction _action(Set<ObjectState> states, {bool isBusy = false}) =>
-    PlayerAnimation.actionFor(states, isBusy: isBusy);
+PlayerAction _action(Set<ObjectState> states,
+        {bool isBusy = false, bool isMoving = true}) =>
+    PlayerAnimation.actionFor(states, isBusy: isBusy, isMoving: isMoving);
 
 void main() {
   test('death wins over everything else', () {
@@ -25,6 +26,11 @@ void main() {
 
   test('walks while a movement key is held', () {
     expect(_action({ObjectState.up, ObjectState.right}), PlayerAction.walking);
+  });
+
+  test('stands instead of running on the spot against a wall', () {
+    expect(
+        _action({ObjectState.right}, isMoving: false), PlayerAction.standing);
   });
 
   test('stands when idle or busy finishing an action', () {

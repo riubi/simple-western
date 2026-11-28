@@ -19,8 +19,14 @@ class PlayerAnimation extends SpriteAnimationComponent
   late final SpriteAnimation _reloading;
   late final SpriteAnimation _death;
 
+  /// Running plays faster or slower with the pace, within these, so the
+  /// feet keep up with the ground without the legs blurring.
+  static const _minRunRate = .6;
+  static const _maxRunRate = 1.25;
+
   final PlayerAnimationSet _set;
   final Set<ObjectState> _states;
+  final double Function() _pace;
   final void Function() _onShoot;
   final void Function() _onReload;
   final void Function() _onStep;
@@ -30,11 +36,13 @@ class PlayerAnimation extends SpriteAnimationComponent
     Vector2 parentSize,
     this._states,
     this._set, {
+    required double Function() pace,
     required void Function() onShoot,
     required void Function() onReload,
     required void Function() onStep,
     required void Function() onFall,
-  })  : _onShoot = onShoot,
+  })  : _pace = pace,
+        _onShoot = onShoot,
         _onReload = onReload,
         _onStep = onStep,
         _onFall = onFall,
@@ -53,9 +61,10 @@ class PlayerAnimation extends SpriteAnimationComponent
           !(animationTicker?.done() ?? true));
 
   /// Picks the action to show. Earlier checks win: death over reloading,
-  /// reloading over shooting, and so on.
+  /// reloading over shooting, and so on. A player pushing against a wall or
+  /// cover doesn't run on the spot: [isMoving] is whether it got anywhere.
   static PlayerAction actionFor(Set<ObjectState> states,
-      {required bool isBusy}) {
+      {required bool isBusy, required bool isMoving}) {
     if (states.contains(ObjectState.dead)) {
       return PlayerAction.dying;
     }
@@ -65,7 +74,7 @@ class PlayerAnimation extends SpriteAnimationComponent
     if (states.contains(ObjectState.shoot)) {
       return PlayerAction.shooting;
     }
-    if (isBusy || states.isEmpty) {
+    if (isBusy || states.isEmpty || !isMoving) {
       return PlayerAction.standing;
     }
     return PlayerAction.walking;
@@ -86,9 +95,9 @@ class PlayerAnimation extends SpriteAnimationComponent
 
   @override
   void update(double dt) {
-    super.update(dt);
+    super.update(animation == _going ? dt * _runRate : dt);
 
-    switch (actionFor(_states, isBusy: isBlocked)) {
+    switch (actionFor(_states, isBusy: isBlocked, isMoving: _pace() > 0)) {
       case PlayerAction.dying:
         _switchTo(_death, onFrame: _fallOn);
       case PlayerAction.reloading:
@@ -104,6 +113,8 @@ class PlayerAnimation extends SpriteAnimationComponent
         _switchTo(_going, onFrame: _stepOn);
     }
   }
+
+  double get _runRate => _pace().clamp(_minRunRate, _maxRunRate);
 
   /// Switches to [next] unless it already plays. A new animation starts with
   /// a new ticker, so the callbacks are set on every switch.

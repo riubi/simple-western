@@ -95,6 +95,7 @@ class Player extends PositionComponent
       size,
       currentStates,
       animationSet,
+      pace: () => pace,
       onShoot: _shoot,
       onReload: _reload,
       onStep: _kickUpDust,

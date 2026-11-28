@@ -1,10 +1,10 @@
 import 'dart:math';
 import 'dart:ui';
 
-import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/behavioral/damageable.dart';
+import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
@@ -110,7 +110,9 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
     final targets = [
       for (final target
           in parent?.children.whereType<Obstaclable>() ?? const <Obstaclable>[])
-        if (target != _shooter) target,
+        if (target != _shooter &&
+            (target is! CommonObject || target.asset.isCover))
+          target,
     ];
     final index = firstHit(
         [for (final target in targets) _footprint(target)], path, _direction);
@@ -153,24 +155,9 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
   }
 
   /// The part of [target] that stops bullets: a player's drawn figure, or
-  /// else the hitbox.
-  static Rect _footprint(PositionComponent target) {
-    if (target is Player) {
-      return target.body;
-    }
-
-    final topLeft = target.positionOfAnchor(Anchor.topLeft);
-    final hitbox = target.children.whereType<RectangleHitbox>().firstOrNull;
-    if (hitbox == null) {
-      return Rect.fromLTWH(topLeft.x, topLeft.y, target.width, target.height);
-    }
-    return Rect.fromLTWH(
-      topLeft.x + hitbox.position.x,
-      topLeft.y + hitbox.position.y,
-      hitbox.width,
-      hitbox.height,
-    );
-  }
+  /// else its footprint.
+  static Rect _footprint(PositionComponent target) =>
+      target is Player ? target.body : target.footprint;
 
   /// The trail grows from the muzzle, so it never covers the shooter.
   Rect _trailRect() {

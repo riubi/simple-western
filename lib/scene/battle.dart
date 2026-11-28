@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:ui';
 
-import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/borderable.dart';
 import 'package:simple_western/config/common_object_asset.dart';
@@ -33,6 +32,9 @@ class Battle extends PositionComponent with Borderable {
 
   static const _plantsInside = 6;
   static const _plantMargin = 8.0;
+
+  /// Room kept free of plants around where a player starts.
+  static const _teamMargin = 24.0;
 
   /// Scenery outside the walls on each side, and how far from them it goes.
   static const _sceneryPerSide = 5;
@@ -82,7 +84,6 @@ class Battle extends PositionComponent with Borderable {
     ];
 
     await addAll([
-      RectangleHitbox(),
       ...cover,
       ..._plantsAround(cover),
       ..._sceneryOutside(_Side.left),
@@ -113,11 +114,15 @@ class Battle extends PositionComponent with Borderable {
     }
   }
 
-  /// Low plants scattered over the arena, clear of the cover. Players and
-  /// bullets pass through them, so where they grow doesn't matter for play.
+  /// Low plants scattered over the arena, clear of the cover and of where
+  /// the teams start. Bullets fly over them, so where they grow barely
+  /// matters for play; bushes only make players walk around them.
   Iterable<Scenery> _plantsAround(List<CommonObject> cover) sync* {
     final taken = [
-      for (final piece in cover) _footprint(piece.position, piece.asset)
+      for (final piece in cover) _footprint(piece.position, piece.asset),
+      for (final player in [..._leftTeam, ..._rightTeam])
+        (player.position.toOffset() & player.size.toSize())
+            .inflate(_teamMargin),
     ];
     var placed = 0;
 
@@ -135,7 +140,9 @@ class Battle extends PositionComponent with Borderable {
 
       taken.add(footprint);
       placed++;
-      yield Scenery(position, kind);
+      yield kind.isSolid
+          ? CommonObject(position, kind)
+          : Scenery(position, kind);
     }
   }
 
