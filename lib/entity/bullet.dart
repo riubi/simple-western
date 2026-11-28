@@ -11,8 +11,7 @@ import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/game_app.dart';
 import 'package:simple_western/object/common_object.dart';
 
-class Bullet extends PositionComponent
-    with CollisionCallbacks, HasGameReference<GameApp> {
+class Bullet extends PositionComponent with HasGameReference<GameApp> {
   static const _strength = 1;
   static const _speed = 800.0;
   static const _distance = 400.0;
@@ -44,63 +43,51 @@ class Bullet extends PositionComponent
     }
   }
 
-  @override
-  Future<void> onLoad() async {
-    // The hitbox covers the trail too, so on a slow device a fast bullet
-    // can't skip over a target between two frames.
-    await add(RectangleHitbox(
-      position: Vector2(_direction > 0 ? -_trailLength : 0, 0),
-      size: Vector2(size.x + _trailLength, size.y),
-      isSolid: true,
-    ));
-    await super.onLoad();
+  /// Of [targets], the index of the one a bullet meets first on [path], the
+  /// stretch it flew through in one update, flying in [direction]. Null when
+  /// it meets none.
+  ///
+  /// Checking the whole stretch means a bullet can't skip over a target when
+  /// a frame takes long, and it stops at the nearest of several targets, so
+  /// it can't hit someone through the cover in front of them.
+  static int? firstHit(List<Rect> targets, Rect path, double direction) {
+    int? first;
+    for (var i = 0; i < targets.length; i++) {
+      if (!targets[i].overlaps(path)) {
+        continue;
+      }
+      if (first == null ||
+          (direction > 0
+              ? targets[i].left < targets[first].left
+              : targets[i].right > targets[first].right)) {
+        first = i;
+      }
+    }
+    return first;
   }
-
-  @override
-  void onCollisionStart(
-    Set<Vector2> intersectionPoints,
-    PositionComponent other,
-  ) {
-    if (other == _shooter) {
-      return;
-    }
-
-    if (other is Player && !other.eliminated) {
-      other.flinch(_direction);
-      _addImpact(PixelEffects.bloodHit(_head, _direction,
-          priority: other.priority + 1));
-    } else if (other is Obstaclable) {
-      _addImpact(PixelEffects.impact(_head, _direction,
-          color: other is CommonObject ? other.asset.chipColor : null,
-          priority: other.priority + 1));
-    }
-
-    if (other is Damageable) {
-      game.audio.play(Sound.hit);
-      other.damage(_strength);
-    }
-
-    if (other is Obstaclable) {
-      removeFromParent();
-    }
-
-    super.onCollisionStart(intersectionPoints, other);
-  }
-
-  /// The bullet's front end. A bullet flying left is anchored at its right
-  /// end, so its front is one length to the left of its position.
-  Vector2 get _head =>
-      Vector2(position.x + _direction * size.x, position.y + size.y / 2);
-
-  void _addImpact(Component impact) => parent?.add(impact);
 
   @override
   void update(double dt) {
-    position.x += _speed * dt * _direction;
-    _distanceLeft -= _speed * dt;
-    _travelled += _speed * dt;
-    if (_distanceLeft < 0) {
-      removeFromParent();
+    final step = _speed * dt;
+    // The first stretch also reaches back behind the muzzle, so a target
+    // standing right against the shooter is hit too.
+    final behind = _travelled == 0 ? _trailLength : 0;
+    final rear = _rearX - _direction * behind;
+
+    position.x += step * _direction;
+    _distanceLeft -= step;
+    _travelled += step;
+
+    final front = _rearX + _direction * size.x;
+    if (!_hitFirstTarget(Rect.fromLTRB(
+      min(rear, front),
+      position.y,
+      max(rear, front),
+      position.y + size.y,
+    ))) {
+      if (_distanceLeft < 0) {
+        removeFromParent();
+      }
     }
 
     super.update(dt);
@@ -111,6 +98,78 @@ class Bullet extends PositionComponent
     canvas
       ..drawRect(_trailRect(), _trailPaint)
       ..drawRect(_coreRect, _corePaint);
+  }
+
+  /// The x of the bullet's back end. A bullet flying left is anchored at its
+  /// right end, which is then its back.
+  double get _rearX => position.x;
+
+  /// Strikes the first player or cover on [path]. Returns whether there was
+  /// one.
+  bool _hitFirstTarget(Rect path) {
+    final targets = [
+      for (final target
+          in parent?.children.whereType<Obstaclable>() ?? const <Obstaclable>[])
+        if (target != _shooter) target,
+    ];
+    final index = firstHit(
+        [for (final target in targets) _footprint(target)], path, _direction);
+    if (index == null) {
+      return false;
+    }
+
+    final target = targets[index];
+    final footprint = _footprint(target);
+    _strike(
+      target,
+      Vector2(
+        _direction > 0
+            ? max(footprint.left, path.left)
+            : min(footprint.right, path.right),
+        position.y + size.y / 2,
+      ),
+    );
+    removeFromParent();
+    return true;
+  }
+
+  void _strike(PositionComponent target, Vector2 at) {
+    if (target is Player) {
+      if (!target.eliminated) {
+        target.flinch(_direction);
+      }
+      parent?.add(
+          PixelEffects.bloodHit(at, _direction, priority: target.priority + 1));
+    } else {
+      parent?.add(PixelEffects.impact(at, _direction,
+          color: target is CommonObject ? target.asset.chipColor : null,
+          priority: target.priority + 1));
+    }
+
+    if (target is Damageable) {
+      game.audio.play(Sound.hit);
+      target.damage(_strength);
+    }
+  }
+
+  /// The part of [target] that stops bullets: a player's drawn figure, or
+  /// else the hitbox.
+  static Rect _footprint(PositionComponent target) {
+    if (target is Player) {
+      return target.body;
+    }
+
+    final topLeft = target.positionOfAnchor(Anchor.topLeft);
+    final hitbox = target.children.whereType<RectangleHitbox>().firstOrNull;
+    if (hitbox == null) {
+      return Rect.fromLTWH(topLeft.x, topLeft.y, target.width, target.height);
+    }
+    return Rect.fromLTWH(
+      topLeft.x + hitbox.position.x,
+      topLeft.y + hitbox.position.y,
+      hitbox.width,
+      hitbox.height,
+    );
   }
 
   /// The trail grows from the muzzle, so it never covers the shooter.
