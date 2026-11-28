@@ -25,7 +25,6 @@ class Player extends PositionComponent
         Obstaclable,
         Prioritized,
         Damageable,
-        CollisionCallbacks,
         HasGameReference<GameApp> {
   static const _xSpeed = 180;
   static const _ySpeed = 120;

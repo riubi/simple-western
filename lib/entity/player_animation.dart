@@ -54,6 +54,14 @@ class PlayerAnimation extends SpriteAnimationComponent
     anchor = Anchor.topLeft;
   }
 
+  @override
+  ({Sprite sprite, Vector2 position, Vector2 size})? get shadowCaster {
+    final ticker = animationTicker;
+    return ticker == null
+        ? null
+        : (sprite: ticker.getSprite(), position: Vector2.zero(), size: size);
+  }
+
   /// Whether the player is dead or a shot or reload is still playing.
   bool get isBlocked =>
       _states.contains(ObjectState.dead) ||
