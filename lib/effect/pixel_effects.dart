@@ -72,6 +72,31 @@ abstract final class PixelEffects {
           ),
       ]);
 
+  /// Pieces of a prop [width] wide and of [color] breaking apart around
+  /// [at]: flung up, falling back and fading, in a puff of dust.
+  static Component debris(Vector2 at, Color color,
+          {required double width, required int priority}) =>
+      _burst(at, priority, [
+        for (var i = 0; i < 14; i++)
+          _pixel(
+            i % 3 == 0 ? _shaded(color) : color,
+            size: i.isEven ? 3 : 2,
+            lifespan: _between(.35, .6),
+            position: Vector2(_between(-width / 2, width / 2), _between(-6, 6)),
+            speed: Vector2(_between(-70, 70), _between(-110, -30)),
+            acceleration: Vector2(0, 260),
+          ),
+        for (var i = 0; i < 8; i++)
+          _pixel(
+            i.isEven ? _dust : _smoke,
+            size: 3,
+            lifespan: _between(.4, .7),
+            position: Vector2(_between(-width / 2, width / 2), _between(0, 8)),
+            speed: Vector2(_between(-25, 25), _between(-20, -6)),
+            acceleration: Vector2(0, 10),
+          ),
+      ]);
+
   /// A hit on a player.
   static Component bloodHit(Vector2 at, double direction,
           {required int priority}) =>
@@ -131,6 +156,10 @@ abstract final class PixelEffects {
       ),
     );
   }
+
+  /// [color] in shadow, for the far sides of pieces.
+  static Color _shaded(Color color) =>
+      Color.lerp(color, const Color(0xFF000000), .4)!;
 
   static double _between(double from, double to) =>
       from + _random.nextDouble() * (to - from);

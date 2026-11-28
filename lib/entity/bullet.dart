@@ -9,8 +9,13 @@ import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/game_app.dart';
+import 'package:simple_western/object/breakable_object.dart';
 import 'package:simple_western/object/common_object.dart';
 
+/// A bullet in flight: a dark slug with a white-hot tip in a flickering
+/// glow, a pale tracer behind it that thins into smoke, and its shadow on
+/// the ground. At the end of its range it fades out and drops into the
+/// sand.
 class Bullet extends PositionComponent with HasGameReference<GameApp> {
   static const _strength = 1;
   static const _speed = 800.0;
@@ -21,21 +26,48 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
   static const thickness = 3.0;
   static final _defaultSize = Vector2(_length, thickness);
 
-  static final Paint _corePaint = Paint()
-    ..color = const Color.fromARGB(255, 0, 0, 0);
-  static final Paint _trailPaint = Paint()
-    ..color = const Color.fromARGB(255, 255, 212, 144);
+  static const _slug = Color(0xFF2E1B0C);
+  static const _tip = Color(0xFFFFF6C8);
+  static const _brightGlow = Color.fromRGBO(255, 200, 90, .35);
+  static const _dimGlow = Color.fromRGBO(255, 200, 90, .18);
+  static const _flickerTime = .04;
+
+  /// The tracer in thirds, nearest the slug first. Pale, so it shows on
+  /// the sand.
+  static const _trail = [
+    Color.fromRGBO(255, 244, 214, .9),
+    Color.fromRGBO(255, 226, 166, .55),
+    Color.fromRGBO(168, 156, 136, .3),
+  ];
+  static const _shadow = Color.fromRGBO(0, 0, 0, .2);
+
+  /// Where the slug, its glow, its hot tip, bright and dim, and its shadow
+  /// are drawn when flying right; the shadow from the ground.
+  static const _slugRect = Rect.fromLTWH(0, 0, _length, thickness);
+  static const _glowRect = Rect.fromLTRB(-1, -1, _length + 1, thickness + 1);
+  static const _brightTipRect = Rect.fromLTWH(_length - 2, 1, 2, 1);
+  static const _dimTipRect = Rect.fromLTWH(_length - 1, 1, 1, 1);
+  static const _shadowRect = Rect.fromLTWH(1, 0, _length - 1, 1);
+
+  /// The last stretch of the range, over which the bullet fades out.
+  static const _fadeDistance = 50.0;
+
+  static final Paint _paint = Paint()..isAntiAlias = false;
 
   /// 1 flies right, -1 flies left.
   final double _direction;
   final PositionComponent _shooter;
+
+  /// The y of the ground under the bullet: the shooter's feet.
+  final double _groundY;
   double _distanceLeft;
   double _travelled = 0;
+  double _age = 0;
 
-  late final Rect _coreRect = Rect.fromLTWH(0, 0, size.x, size.y);
-
-  Bullet(this._direction, {required PositionComponent shooter})
+  Bullet(this._direction,
+      {required PositionComponent shooter, required double groundY})
       : _shooter = shooter,
+        _groundY = groundY,
         _distanceLeft = _distance + Random().nextInt(_extraDistance),
         super(size: _defaultSize) {
     if (_direction < 0) {
@@ -77,8 +109,9 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
     position.x += step * _direction;
     _distanceLeft -= step;
     _travelled += step;
+    _age += dt;
 
-    final front = _rearX + _direction * size.x;
+    final front = _tipX;
     if (!_hitFirstTarget(Rect.fromLTRB(
       min(rear, front),
       position.y,
@@ -86,7 +119,7 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       position.y + size.y,
     ))) {
       if (_distanceLeft < 0) {
-        removeFromParent();
+        _dropIntoSand();
       }
     }
 
@@ -95,14 +128,47 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
 
   @override
   void render(Canvas canvas) {
-    canvas
-      ..drawRect(_trailRect(), _trailPaint)
-      ..drawRect(_coreRect, _corePaint);
+    final fade = (_distanceLeft / _fadeDistance).clamp(0.0, 1.0);
+    final bright = (_age / _flickerTime).floor().isEven;
+    // The tracer grows from the muzzle, so it never covers the shooter.
+    final trail = min(_trailLength, _travelled);
+
+    // The shadow goes first, under the tracer.
+    _draw(canvas, _shadowRect.shift(Offset(0, _groundY - position.y)), _shadow,
+        fade);
+    for (final (i, color) in _trail.indexed) {
+      _draw(
+        canvas,
+        Rect.fromLTRB(
+            -trail * (i + 1) / _trail.length, 1, -trail * i / _trail.length, 2),
+        color,
+        fade,
+      );
+    }
+    _draw(canvas, _glowRect, bright ? _brightGlow : _dimGlow, fade);
+    _draw(canvas, _slugRect, _slug, fade);
+    _draw(canvas, bright ? _brightTipRect : _dimTipRect, _tip, fade);
+  }
+
+  /// Draws [drawn], placed for a bullet flying right and mirrored for one
+  /// flying left, in [color] faded by [fade].
+  void _draw(Canvas canvas, Rect drawn, Color color, double fade) {
+    _paint.color = color.withValues(alpha: color.a * fade);
+    canvas.drawRect(
+      _direction > 0
+          ? drawn
+          : Rect.fromLTRB(size.x - drawn.right, drawn.top, size.x - drawn.left,
+              drawn.bottom),
+      _paint,
+    );
   }
 
   /// The x of the bullet's back end. A bullet flying left is anchored at its
   /// right end, which is then its back.
   double get _rearX => position.x;
+
+  /// The x of the bullet's front end.
+  double get _tipX => _rearX + _direction * size.x;
 
   /// Strikes the first player or cover on [path]. Returns whether there was
   /// one.
@@ -111,7 +177,9 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       for (final target
           in parent?.children.whereType<Obstaclable>() ?? const <Obstaclable>[])
         if (target != _shooter &&
-            (target is! CommonObject || target.asset.isCover))
+            (target is! CommonObject || target.asset.isCover) &&
+            // A broken prop is still there until the next update.
+            !(target is BreakableObject && target.eliminated))
           target,
     ];
     final index = firstHit(
@@ -143,6 +211,9 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       parent?.add(
           PixelEffects.bloodHit(at, _direction, priority: target.priority + 1));
     } else {
+      if (target is BreakableObject) {
+        target.flinch(_direction);
+      }
       parent?.add(PixelEffects.impact(at, _direction,
           color: target is CommonObject ? target.asset.chipColor : null,
           priority: target.priority + 1));
@@ -154,16 +225,15 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
     }
   }
 
+  /// At the end of its range the bullet drops into the sand under it.
+  void _dropIntoSand() {
+    parent?.add(PixelEffects.dust(Vector2(_tipX, _groundY),
+        priority: priority, count: 3, spread: 2));
+    removeFromParent();
+  }
+
   /// The part of [target] that stops bullets: a player's drawn figure, or
   /// else its footprint.
   static Rect _footprint(PositionComponent target) =>
       target is Player ? target.body : target.footprint;
-
-  /// The trail grows from the muzzle, so it never covers the shooter.
-  Rect _trailRect() {
-    final length = min(_trailLength, _travelled);
-    return _direction > 0
-        ? Rect.fromLTWH(-length, 0, length, size.y)
-        : Rect.fromLTWH(size.x, 0, length, size.y);
-  }
 }

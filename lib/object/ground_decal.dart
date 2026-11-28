@@ -13,15 +13,29 @@ class GroundDecal extends SpriteComponent {
     'objects/cracks.png',
   ];
 
-  final String asset;
+  /// The image to load, or null when the sprite was given.
+  final String? asset;
 
-  GroundDecal(this.asset, Vector2 position)
+  GroundDecal(String this.asset, Vector2 position)
       : super(position: position, priority: _priority);
+
+  /// A decal of a [sprite] already loaded, such as a broken prop's wreck.
+  GroundDecal.of(Sprite sprite, Vector2 position)
+      : asset = null,
+        super(
+          sprite: sprite,
+          size: sprite.originalSize / 2,
+          position: position,
+          priority: _priority,
+        );
 
   @override
   Future<void> onLoad() async {
-    sprite = await Sprite.load(asset);
-    size = sprite!.originalSize / 2;
+    final asset = this.asset;
+    if (asset != null) {
+      sprite = await Sprite.load(asset);
+      size = sprite!.originalSize / 2;
+    }
     await super.onLoad();
   }
 }

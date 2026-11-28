@@ -1,15 +1,8 @@
-import 'dart:io';
-import 'dart:typed_data';
-
 import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 
-/// The width and height of a PNG, from its header.
-(int, int) pngSize(String path) {
-  final header = ByteData.sublistView(File(path).readAsBytesSync(), 16, 24);
-  return (header.getUint32(0), header.getUint32(4));
-}
+import '../png.dart';
 
 double sum(Iterable<double> times) => times.fold(0, (a, b) => a + b);
 

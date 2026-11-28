@@ -8,6 +8,7 @@ import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/outside_shade.dart';
 import 'package:simple_western/interface/player_bars.dart';
+import 'package:simple_western/object/breakable_object.dart';
 import 'package:simple_western/object/common_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
 import 'package:simple_western/object/scenery.dart';
@@ -78,8 +79,7 @@ class Battle extends PositionComponent with Borderable {
 
     final map = BattleMap.all[_random.nextInt(BattleMap.all.length)];
     final cover = [
-      for (final (kind, position) in map.layout(size.x))
-        CommonObject(position, kind),
+      for (final (kind, position) in map.layout(size.x)) _solid(position, kind),
     ];
     final plants = _plantsAround(cover).toList();
     _props.addAll([...cover, ...plants]);
@@ -104,6 +104,7 @@ class Battle extends PositionComponent with Borderable {
       for (final player in [..._leftTeam, ..._rightTeam])
         if (!player.eliminated) player,
     ];
+    _props.removeWhere((prop) => prop.isRemoved);
     for (final prop in _props) {
       prop.seeThrough = living
           .any((player) => prop.hides(player.body, player.footprint.bottom));
@@ -152,9 +153,7 @@ class Battle extends PositionComponent with Borderable {
 
       taken.add(footprint);
       placed++;
-      yield kind.isSolid
-          ? CommonObject(position, kind)
-          : Scenery(position, kind);
+      yield kind.isSolid ? _solid(position, kind) : Scenery(position, kind);
     }
   }
 
@@ -202,6 +201,13 @@ class Battle extends PositionComponent with Borderable {
       yield Scenery(Vector2(x, y), kind);
     }
   }
+
+  /// A prop players can't walk through, which bullets break when it is of
+  /// a breakable kind.
+  static CommonObject _solid(Vector2 position, CommonObjectAsset kind) =>
+      kind.isBreakable
+          ? BreakableObject(position, kind)
+          : CommonObject(position, kind);
 
   static Rect _footprint(Vector2 position, CommonObjectAsset kind) =>
       Rect.fromLTWH(position.x, position.y, kind.hitbox.$1, kind.hitbox.$2);

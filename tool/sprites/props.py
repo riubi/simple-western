@@ -36,6 +36,13 @@ PALETTE = {
     'b': (0xC2, 0xB3, 0x96, 255),
     # Dark ground: cracks, holes.
     'c': (0x9C, 0x6A, 0x26, 255),
+    # Bullet holes in wood.
+    'o': (0x2A, 0x17, 0x06, 255),
+    # Cactus, as cactus.png, and its pale flesh where it is shot through.
+    'G': (0x57, 0x73, 0x13, 255),
+    'g': (0x79, 0x9A, 0x28, 255),
+    'Y': (0x95, 0xA9, 0x38, 255),
+    'p': (0xD2, 0xD6, 0x8C, 255),
     # The shadow where a prop meets the ground, as faint as the cactus's.
     '_': (0, 0, 0, 58),
 }
@@ -88,6 +95,76 @@ PROPS = {
     ],
 }
 
+# Props after a few bullets, drawn on the same grid as the whole ones so
+# they can take their place.
+DAMAGED = {
+    # The lid's edge shot off, holes with splinters, a hoop snapped.
+    'barrel-hit': [
+        "..HHH.....",
+        ".HWWWH.DH.",
+        ".HHHHHHHH.",
+        "HWLLoWLDDH",
+        "HWLLLLLDDH",
+        "HHHHHHH.HH",
+        "HWLHLLLDDH",
+        "HWLHLLoWDH",
+        "HWLLLLLDDH",
+        ".HHHHHHHH.",
+        ".HWLLLDDH.",
+        "._________",
+    ],
+    # The small crate smashed down to its bottom boards, holes in the big
+    # one.
+    'crates-hit': [
+        "..............",
+        "..............",
+        "..H..H.HH.....",
+        "..HWLH.LLH....",
+        "..HWHLLHLH....",
+        "HHHHHHHHHHHHH.",
+        "HWWWWWWWWWLLH.",
+        "HWHLLLLLLLHLH.",
+        "HWLHLoWLLHLLH.",
+        "HWLLHLLLHLLLH.",
+        "HWLLLHHHLLLLH.",
+        "HWLLHLLLHLoWH.",
+        "HWLHLLLLLHLLH.",
+        "HHHHHHHHHHHHH.",
+        "_____________.",
+    ],
+}
+
+# What is left of a prop once it breaks, lying flat: players walk over it.
+WRECKS = {
+    # Staves spilled around the barrel's bottom and a hoop.
+    'barrel-wreck': [
+        ".....HHHH.......",
+        "..WL.HLLDH...W..",
+        ".WLLDHHHHH..WLD.",
+        "....HWLLLDH.....",
+        "HWD.HHHHHHH.WLLD",
+        ".__._______.____",
+    ],
+    # The big crate's bottom boards and loose planks.
+    'crates-wreck': [
+        "......H.......H.",
+        ".WL..HWH...HWLH.",
+        "HHHHHHHHHHHH.H..",
+        "HWLLHLLLHLLHWWLD",
+        "HHHHHHHHHHHH....",
+        "____________.___",
+    ],
+    # A stump, pale where it broke, and the top lying beside it.
+    'cactus-wreck': [
+        "......p.............",
+        ".....pYp............",
+        ".....YgG...pGgYgGgG.",
+        ".....YgG..pYgYYgYYG.",
+        ".....gGG...GGGGGGG..",
+        "....______._______..",
+    ],
+}
+
 # Flat things on the ground: no shadow and nobody bumps into them.
 DECALS = {
     'stones': [
@@ -129,6 +206,29 @@ def to_image(art):
     return rows
 
 
+def damaged_cactus():
+    """The cactus with its right arm shot off and two holes, drawn by
+    changing cactus.png's 4-pixel blocks, so it keeps the cactus's size and
+    its faint shadow."""
+    width, height, image = read_png(os.path.join(OUT, 'cactus.png'))
+    image = [list(row) for row in image]
+
+    def fill(column, row, pixel):
+        for y in range(row * SCALE, min((row + 1) * SCALE, height)):
+            for x in range(column * SCALE, (column + 1) * SCALE):
+                image[y][x] = pixel
+
+    # The arm and where it joined the trunk, above the left arm.
+    for row in range(9):
+        for column in range(9, width // SCALE):
+            fill(column, row, (0, 0, 0, 0))
+    fill(9, 7, PALETTE['p'])
+    fill(9, 8, PALETTE['G'])
+    fill(7, 4, PALETTE['o'])
+    fill(7, 10, PALETTE['o'])
+    return image
+
+
 def preview(images, background=(214, 170, 92, 255), zoom=2, gap=24):
     """Puts images side by side, bottoms lined up, enlarged on sand."""
     height = max(len(image) for image in images) * zoom + gap
@@ -152,7 +252,9 @@ def preview(images, background=(214, 170, 92, 255), zoom=2, gap=24):
 
 
 def main():
-    images = {name: to_image(art) for name, art in {**PROPS, **DECALS}.items()}
+    images = {name: to_image(art)
+              for name, art in {**PROPS, **DAMAGED, **WRECKS, **DECALS}.items()}
+    images['cactus-hit'] = damaged_cactus()
     if '--preview' in sys.argv:
         directory = sys.argv[sys.argv.index('--preview') + 1]
         os.makedirs(directory, exist_ok=True)

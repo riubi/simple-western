@@ -220,7 +220,8 @@ class Bot extends Player {
   bool _hasOneLineWithTarget(PositionComponent target) =>
       (target.position.y - position.y).abs() < _acceptableDistanceY;
 
-  /// Whether a bullet fired now would hit cover before [target].
+  /// Whether a bullet fired now would hit cover before [target] that it
+  /// can't break. Cover it can break the bot shoots through.
   bool _isShotBlocked(Player target) {
     final from = position.x + size.x / 2;
     final to = target.body.center.dx;
@@ -230,8 +231,10 @@ class Bot extends Player {
       max(from, to),
       shotHeight + Bullet.thickness / 2,
     );
-    return parent?.children.whereType<CommonObject>().any(
-            (prop) => prop.asset.isCover && prop.footprint.overlaps(line)) ??
+    return parent?.children.whereType<CommonObject>().any((prop) =>
+            prop.asset.isCover &&
+            !prop.asset.isBreakable &&
+            prop.footprint.overlaps(line)) ??
         false;
   }
 

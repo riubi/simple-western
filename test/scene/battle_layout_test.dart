@@ -87,6 +87,12 @@ void main() {
     });
   }
 
+  test('each map keeps cover on both halves that bullets cannot break', () {
+    for (final map in BattleMap.all) {
+      expect(map.half.where((piece) => !piece.$1.isBreakable), isNotEmpty);
+    }
+  });
+
   test('each map uses the new props', () {
     final kinds = {
       for (final map in BattleMap.all)
