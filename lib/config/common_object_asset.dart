@@ -29,6 +29,27 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFFB06E22),
+  ),
+  barrel(
+    asset: 'objects/barrel.png',
+    hitbox: (18, 24),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFB06E22),
+  ),
+  crates(
+    asset: 'objects/crates.png',
+    hitbox: (26, 27),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFC98A3E),
+  ),
+  rock(
+    asset: 'objects/rock.png',
+    hitbox: (30, 24),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFF847460),
   );
 
   const CommonObjectAsset({
@@ -55,11 +76,6 @@ enum CommonObjectAsset {
 
   /// Colour of the bits a bullet knocks off it.
   final Color chipColor;
-
-  static List<CommonObjectAsset> get covers => [
-        for (final asset in values)
-          if (asset.isCover) asset
-      ];
 
   static List<CommonObjectAsset> get plants => [
         for (final asset in values)

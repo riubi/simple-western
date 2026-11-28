@@ -30,7 +30,9 @@ class Player extends PositionComponent
   static const _ySpeed = 120;
   static const _maxHp = 6;
   static const _deathPhraseChance = 40;
-  static final _defaultSize = Vector2(21, 27);
+
+  /// The player's footprint on the ground.
+  static final standingSize = Vector2(21, 27);
 
   /// Where the aimed gun's muzzle and, during a reload, the open cylinder
   /// are drawn, from the middle of the body and from its top.
@@ -85,7 +87,7 @@ class Player extends PositionComponent
 
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
       {this.label = ''})
-      : super(size: _defaultSize) {
+      : super(size: standingSize) {
     initControl(_xSpeed, _ySpeed, keySet, () => animation.isBlocked);
 
     gun.addClipListener(_sayWhenNoAmmo);
@@ -134,6 +136,9 @@ class Player extends PositionComponent
 
   /// 1 when facing right, -1 when facing left.
   double get facing => isTurnRight() ? 1 : -1;
+
+  /// The height the player's bullets fly at.
+  double get shotHeight => position.y + _muzzleHeight;
 
   /// What bullets hit: the figure as it is drawn, standing or, once the
   /// body is down, lying, so a bullet that is seen crossing it hits it. The

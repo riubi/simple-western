@@ -1,10 +1,15 @@
 import 'dart:math';
+import 'dart:ui';
 
 import 'package:flame/components.dart';
+import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/object_state.dart';
+import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/player.dart';
+import 'package:simple_western/object/common_object.dart';
 
 /// A computer-controlled player. It drives the same states as the keyboard.
 class Bot extends Player {
@@ -17,6 +22,16 @@ class Bot extends Player {
   static const double _acceptableDistanceX = 250;
   static const double _acceptableDistanceY = 4;
   static const double _turnThreshold = 20;
+
+  /// How slow the bot goes while it pushes against something, and for how
+  /// long, before it counts as stuck.
+  static const double _stuckPace = .05;
+  static const double _stuckTime = .25;
+
+  /// The longest the bot steps aside to get round an obstacle, and round a
+  /// wall or a corner, where there is nothing to get past.
+  static const double _detourTime = 1.5;
+  static const double _wallDetourTime = .5;
 
   static const _movementActions = [
     ObjectState.up,
@@ -32,9 +47,44 @@ class Bot extends Player {
   double _timeSinceDirectionChange = 0;
   Player? _target;
 
+  double _stuckFor = 0;
+
+  /// Which way the bot steps aside, and for how much longer, while it gets
+  /// round [_obstacle] in the direction [_push].
+  ObjectState? _detour;
+  double _detourLeft = 0;
+  ObjectState? _push;
+  Rect? _obstacle;
+
   Bot(PlayerAnimationSet animationSet, {required Iterable<Player> targets})
       : _targets = targets,
         super(KeyBindingSet.none(), animationSet);
+
+  /// Which way to step aside to get round [obstacle] when [mover] pushes
+  /// against it: across the push, to the side of the obstacle the mover is
+  /// nearer. Against a wall, with no [obstacle], either side.
+  static ObjectState detourAround(Rect mover, Rect? obstacle,
+      {required bool pushingAcross, required Random random}) {
+    final towardsStart = obstacle == null
+        ? random.nextBool()
+        : pushingAcross
+            ? mover.center.dy < obstacle.center.dy
+            : mover.center.dx < obstacle.center.dx;
+    return pushingAcross
+        ? (towardsStart ? ObjectState.up : ObjectState.down)
+        : (towardsStart ? ObjectState.left : ObjectState.right);
+  }
+
+  /// Whether [mover], going [push], is past [obstacle], so it can turn back
+  /// without walking into it again.
+  static bool isPast(Rect mover, Rect obstacle, ObjectState push) =>
+      switch (push) {
+        ObjectState.right => mover.left >= obstacle.right,
+        ObjectState.left => mover.right <= obstacle.left,
+        ObjectState.down => mover.top >= obstacle.bottom,
+        ObjectState.up => mover.bottom <= obstacle.top,
+        _ => true,
+      };
 
   @override
   void update(double dt) {
@@ -47,7 +97,14 @@ class Bot extends Player {
       _findClosestTarget();
     }
 
-    if (_timeToAction <= 0) {
+    if (_detour != null) {
+      _detourLeft -= dt;
+      final obstacle = _obstacle;
+      if (_detourLeft <= 0 ||
+          (obstacle != null && isPast(footprint, obstacle, _push!))) {
+        _endDetour();
+      }
+    } else if (_timeToAction <= 0) {
       _checkAndTurnToTarget();
       if (_target != null) {
         _chaseOrShoot();
@@ -57,6 +114,8 @@ class Bot extends Player {
     }
 
     super.update(dt);
+
+    _watchForBeingStuck(dt);
   }
 
   void _findClosestTarget() {
@@ -90,13 +149,18 @@ class Bot extends Player {
   }
 
   void _chaseOrShoot() {
-    if (_target == null) return;
+    final target = _target;
+    if (target == null) return;
 
-    final distance = position.distanceTo(_target!.position);
-    if (distance < _stopToShootDistance && _hasOneLineWithTarget(_target!)) {
-      _stopAndShoot();
+    final distance = position.distanceTo(target.position);
+    if (distance < _stopToShootDistance && _hasOneLineWithTarget(target)) {
+      if (_isShotBlocked(target)) {
+        _goRoundCover(target);
+      } else {
+        _stopAndShoot();
+      }
     } else {
-      _moveTowards(_target!);
+      _moveTowards(target);
     }
   }
 
@@ -114,9 +178,7 @@ class Bot extends Player {
     currentStates.clear();
 
     if ((target.position.x - position.x).abs() > _acceptableDistanceX) {
-      currentStates.add(target.position.x > position.x
-          ? ObjectState.right
-          : ObjectState.left);
+      currentStates.add(_towardsAcross(target));
     }
 
     if (!_hasOneLineWithTarget(target)) {
@@ -124,6 +186,18 @@ class Bot extends Player {
           target.position.y > position.y ? ObjectState.down : ObjectState.up);
     }
   }
+
+  /// Walks at a [target] hiding behind cover. Bumping into the cover, the
+  /// bot steps round it.
+  void _goRoundCover(Player target) {
+    _timeToAction = _minReactionTime;
+    currentStates
+      ..clear()
+      ..add(_towardsAcross(target));
+  }
+
+  ObjectState _towardsAcross(Player target) =>
+      target.position.x > position.x ? ObjectState.right : ObjectState.left;
 
   void _wanderRandomly() {
     _timeToAction =
@@ -145,4 +219,111 @@ class Bot extends Player {
 
   bool _hasOneLineWithTarget(PositionComponent target) =>
       (target.position.y - position.y).abs() < _acceptableDistanceY;
+
+  /// Whether a bullet fired now would hit cover before [target].
+  bool _isShotBlocked(Player target) {
+    final from = position.x + size.x / 2;
+    final to = target.body.center.dx;
+    final line = Rect.fromLTRB(
+      min(from, to),
+      shotHeight - Bullet.thickness / 2,
+      max(from, to),
+      shotHeight + Bullet.thickness / 2,
+    );
+    return parent?.children.whereType<CommonObject>().any(
+            (prop) => prop.asset.isCover && prop.footprint.overlaps(line)) ??
+        false;
+  }
+
+  /// Counts how long the bot has pushed without getting anywhere, and when
+  /// it is too long, steps aside.
+  void _watchForBeingStuck(double dt) {
+    final pushing = currentStates.any(_movementActions.contains);
+    if (!pushing || animation.isBlocked || pace > _stuckPace) {
+      _stuckFor = 0;
+      return;
+    }
+
+    _stuckFor += dt;
+    if (_stuckFor >= _stuckTime) {
+      _stuckFor = 0;
+      _startDetour();
+    }
+  }
+
+  void _startDetour() {
+    final across = [ObjectState.left, ObjectState.right]
+        .where(currentStates.contains)
+        .firstOrNull;
+    final along = [ObjectState.up, ObjectState.down]
+        .where(currentStates.contains)
+        .firstOrNull;
+    final detour = _detour;
+
+    if (detour != null) {
+      // Stepping aside is blocked too, so the other way.
+      currentStates.remove(detour);
+      _detour = _opposite(detour);
+      _detourLeft = _obstacle == null ? _wallDetourTime : _detourTime;
+    } else if (across != null && along != null) {
+      // Stuck in a corner: back away up or down.
+      currentStates.remove(along);
+      _push = across;
+      _obstacle = null;
+      _detour = _opposite(along);
+      _detourLeft = _wallDetourTime;
+    } else {
+      final push = (across ?? along)!;
+      _push = push;
+      _obstacle = _obstacleAhead(push);
+      _detour = detourAround(footprint, _obstacle,
+          pushingAcross: across != null, random: _random);
+      _detourLeft = _obstacle == null ? _wallDetourTime : _detourTime;
+    }
+
+    currentStates.add(_detour!);
+  }
+
+  void _endDetour() {
+    currentStates.remove(_detour);
+    _detour = null;
+    _push = null;
+    _obstacle = null;
+    // Thinks again at once about where to go.
+    _timeToAction = 0;
+    _timeSinceDirectionChange = _changeDirectionCooldown;
+  }
+
+  /// The footprint of what the bot pushes against going [push], or null
+  /// when it is the arena's wall.
+  Rect? _obstacleAhead(ObjectState push) {
+    const reach = 2.0;
+    final ahead = footprint.translate(
+      switch (push) {
+        ObjectState.left => -reach,
+        ObjectState.right => reach,
+        _ => 0,
+      },
+      switch (push) {
+        ObjectState.up => -reach,
+        ObjectState.down => reach,
+        _ => 0,
+      },
+    );
+    for (final other
+        in parent?.children.whereType<Obstaclable>() ?? const <Obstaclable>[]) {
+      if (other != this && other.footprint.overlaps(ahead)) {
+        return other.footprint;
+      }
+    }
+    return null;
+  }
+
+  static ObjectState _opposite(ObjectState state) => switch (state) {
+        ObjectState.left => ObjectState.right,
+        ObjectState.right => ObjectState.left,
+        ObjectState.up => ObjectState.down,
+        ObjectState.down => ObjectState.up,
+        _ => state,
+      };
 }
