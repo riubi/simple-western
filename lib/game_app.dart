@@ -3,7 +3,6 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/config/game_mode.dart';
-import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/platforms.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/entity/bot.dart';
@@ -53,19 +52,20 @@ class GameApp extends FlameGame
 
     final Set<Player> leftTeam = {Player.createFirst()};
     final Set<Player> rightTeam = {};
+    // Bots look like none of the people and none of each other.
+    final botFighters = [Fighter.sheriff, Fighter.bandit, Fighter.ranger]
+      ..shuffle();
 
     switch (mode) {
       case GameMode.pvp:
         rightTeam.add(Player.createSecond());
       case GameMode.pve:
-        rightTeam.add(_createBot(targets: leftTeam));
+        rightTeam.add(_createBot(botFighters.removeLast(), targets: leftTeam));
       case GameMode.battle:
-        leftTeam.add(Player(
-            KeyBindingSet.arrows(), PlayerAnimationSet.firstSkin(),
-            label: '2'));
+        leftTeam.add(Player.createSecond());
         rightTeam
-          ..add(_createBot(targets: leftTeam))
-          ..add(_createBot(targets: leftTeam));
+          ..add(_createBot(botFighters.removeLast(), targets: leftTeam))
+          ..add(_createBot(botFighters.removeLast(), targets: leftTeam));
     }
 
     final match = Match(
@@ -99,6 +99,6 @@ class GameApp extends FlameGame
     _menu.openEndGameMenu();
   }
 
-  Bot _createBot({required Set<Player> targets}) =>
-      Bot(PlayerAnimationSet.secondSkin(), targets: targets);
+  Bot _createBot(Fighter fighter, {required Set<Player> targets}) =>
+      Bot(PlayerAnimationSet.of(fighter), targets: targets);
 }

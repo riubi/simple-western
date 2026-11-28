@@ -10,8 +10,7 @@ class PlayerAnimation extends SpriteAnimationComponent
     with HasGameReference, Shadowable {
   static const _bottomPositionOffset = 6;
 
-  /// The 192px frames are drawn with 3px pixels, so 64 shows each of them as
-  /// exactly one unit and keeps them even.
+  /// Two units for each of the 32 art pixels, like the scenery's.
   static final defaultSize = Vector2.all(64);
 
   late final SpriteAnimation _standing;

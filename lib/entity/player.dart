@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show Offset, Rect;
 
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
@@ -32,12 +33,20 @@ class Player extends PositionComponent
   static const _deathPhraseChance = 40;
   static final _defaultSize = Vector2(21, 27);
 
-  /// Where the drawn gun's muzzle and the hand holding it during a reload
-  /// are, from the middle of the body and from its top.
-  static const _muzzleReach = 19.0;
-  static const _muzzleHeight = 11.5;
-  static const _handReach = 8.0;
-  static const _handHeight = 11.0;
+  /// Where the aimed gun's muzzle and, during a reload, the open cylinder
+  /// are drawn, from the middle of the body and from its top.
+  static const _muzzleReach = 24.0;
+  static const _muzzleHeight = 12.0;
+  static const _cylinderReach = 15.0;
+  static const _cylinderHeight = 11.0;
+
+  /// Where the figure is drawn, from the top-left, standing with the hat and
+  /// lying dead behind where it stood, when facing right.
+  static const _standingBody = Rect.fromLTRB(0, -5, 21, 27);
+  static const _lyingBody = Rect.fromLTRB(-19.5, 17, 24.5, 27);
+
+  /// How far behind the middle the fallen body lies.
+  static const _lyingReach = -9.0;
 
   static const _flashTime = .05;
   static const _flashFadeTime = .08;
@@ -69,6 +78,9 @@ class Player extends PositionComponent
   late final PlayerAnimation animation;
 
   late final RectangleHitbox hitBox = RectangleHitbox(isSolid: true);
+
+  /// Whether the body of the fallen player lies on the ground yet.
+  bool _isDown = false;
   final Gun gun = Gun();
   final String label;
 
@@ -91,10 +103,11 @@ class Player extends PositionComponent
   }
 
   static Player createFirst() =>
-      Player(KeyBindingSet.wasd(), PlayerAnimationSet.firstSkin(), label: '1');
+      Player(KeyBindingSet.wasd(), PlayerAnimationSet.of(Fighter.drifter),
+          label: '1');
 
   static Player createSecond() =>
-      Player(KeyBindingSet.arrows(), PlayerAnimationSet.secondSkin(),
+      Player(KeyBindingSet.arrows(), PlayerAnimationSet.of(Fighter.outlaw),
           label: '2');
 
   @override
@@ -121,6 +134,19 @@ class Player extends PositionComponent
 
   /// 1 when facing right, -1 when facing left.
   double get facing => isTurnRight() ? 1 : -1;
+
+  /// What bullets hit: the figure as it is drawn, standing or, once the
+  /// body is down, lying, so a bullet that is seen crossing it hits it. The
+  /// hitbox only keeps others from walking through.
+  Rect get body {
+    final drawn = _isDown ? _lyingBody : _standingBody;
+    final mirrored = facing > 0
+        ? drawn
+        : Rect.fromLTRB(
+            size.x - drawn.right, drawn.top, size.x - drawn.left, drawn.bottom);
+    final topLeft = positionOfAnchor(Anchor.topLeft);
+    return mirrored.shift(Offset(topLeft.x, topLeft.y));
+  }
 
   /// Shows a hit by a bullet flying in [direction] (1 right, -1 left): the
   /// sprite flashes and is pushed back a little. Both effects end where they
@@ -165,7 +191,7 @@ class Player extends PositionComponent
     if (gun.reload()) {
       game.audio.play(Sound.reload);
       _addToArena(PixelEffects.casing(
-          _pointAhead(_handReach, _handHeight), facing,
+          _pointAhead(_cylinderReach, _cylinderHeight), facing,
           priority: priority + 1));
     }
   }
@@ -175,12 +201,15 @@ class Player extends PositionComponent
         priority: priority - 1,
       ));
 
-  void _hitTheGround() => _addToArena(PixelEffects.dust(
-        _pointAhead(0, size.y),
-        priority: priority + 1,
-        count: 8,
-        spread: 14,
-      ));
+  void _hitTheGround() {
+    _isDown = true;
+    _addToArena(PixelEffects.dust(
+      _pointAhead(_lyingReach, size.y),
+      priority: priority + 1,
+      count: 8,
+      spread: 14,
+    ));
+  }
 
   /// A point [reach] ahead of the middle of the body, in the direction the
   /// player faces, and [height] below its top.

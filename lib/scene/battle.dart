@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/borderable.dart';
 import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/entity/player.dart';
+import 'package:simple_western/interface/outside_shade.dart';
 import 'package:simple_western/interface/player_bars.dart';
 import 'package:simple_western/object/common_object.dart';
 import 'package:simple_western/object/scenery.dart';
@@ -40,9 +41,8 @@ class Battle extends PositionComponent with Borderable {
   static const _sceneryTop = 30.0;
   static const _sceneryBottom = 290.0;
 
-  /// Darkens the ground outside the walls, so players see where they end.
-  static final _outsidePaint = Paint()..color = const Color(0x29000000);
-  static const _outsideReach = 4000.0;
+  /// Above everything in the arena, so the scenery outside darkens too.
+  static const _shadePriority = 1 << 20;
 
   final Set<Player> _leftTeam;
   final Set<Player> _rightTeam;
@@ -89,23 +89,10 @@ class Battle extends PositionComponent with Borderable {
       ..._sceneryOutside(_Side.right),
       ..._leftTeam,
       ..._rightTeam,
+      OutsideShade(size, priority: _shadePriority),
     ]);
 
     await super.onLoad();
-  }
-
-  @override
-  void render(Canvas canvas) {
-    super.render(canvas);
-
-    canvas
-      ..drawRect(
-          Rect.fromLTRB(-_outsideReach, 0, 0, _outsideReach), _outsidePaint)
-      ..drawRect(
-          Rect.fromLTRB(size.x, 0, size.x + _outsideReach, _outsideReach),
-          _outsidePaint)
-      ..drawRect(
-          Rect.fromLTRB(0, size.y, size.x, _outsideReach), _outsidePaint);
   }
 
   void _placeTeam(Set<Player> team, _Side side) {
