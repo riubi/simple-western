@@ -1,36 +1,15 @@
 import 'package:flame/collisions.dart';
-import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
-import 'package:simple_western/behavioral/prioritized.dart';
-import 'package:simple_western/behavioral/shadowable.dart';
-import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/object/scenery.dart';
 
-class CommonObject extends PositionComponent
-    with Obstaclable, Prioritized, Shadowable {
-  final CommonObjectAsset _asset;
-
-  CommonObject(Vector2 position, this._asset) : super(position: position);
+/// Cover: a prop that stops players and bullets.
+class CommonObject extends Scenery with Obstaclable {
+  CommonObject(super.position, super.asset);
 
   @override
   Future<void> onLoad() async {
-    size = Vector2(_asset.hitbox.$1, _asset.hitbox.$2);
-    final sprite = await Sprite.load(_asset.asset);
-    final spriteSize = sprite.originalSize / 2;
-    final spriteComponent = SpriteComponent(
-      sprite: sprite,
-      size: spriteSize,
-      position: Vector2(
-        size.x / 2 - spriteSize.x / 2,
-        size.y - spriteSize.y - 1,
-      ),
-    );
-
-    await addAll([RectangleHitbox(isSolid: true), spriteComponent]);
-
+    // Sizes the prop first, so the hitbox can fill it.
     await super.onLoad();
-  }
-
-  static Iterable<CommonObject> getRandoms(List<Vector2> positions) {
-    return positions.map((p) => CommonObject(p, CommonObjectAsset.getRandom()));
+    await add(RectangleHitbox(isSolid: true));
   }
 }

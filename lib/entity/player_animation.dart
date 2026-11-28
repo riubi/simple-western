@@ -9,7 +9,10 @@ enum PlayerAction { dying, reloading, shooting, standing, walking }
 class PlayerAnimation extends SpriteAnimationComponent
     with HasGameReference, Shadowable {
   static const _bottomPositionOffset = 6;
-  static final defaultSize = Vector2.all(70);
+
+  /// The 192px frames are drawn with 3px pixels, so 64 shows each of them as
+  /// exactly one unit and keeps them even.
+  static final defaultSize = Vector2.all(64);
 
   late final SpriteAnimation _standing;
   late final SpriteAnimation _going;
@@ -21,6 +24,8 @@ class PlayerAnimation extends SpriteAnimationComponent
   final Set<ObjectState> _states;
   final void Function() _onShoot;
   final void Function() _onReload;
+  final void Function() _onStep;
+  final void Function() _onFall;
 
   PlayerAnimation(
     Vector2 parentSize,
@@ -28,8 +33,12 @@ class PlayerAnimation extends SpriteAnimationComponent
     this._set, {
     required void Function() onShoot,
     required void Function() onReload,
+    required void Function() onStep,
+    required void Function() onFall,
   })  : _onShoot = onShoot,
         _onReload = onReload,
+        _onStep = onStep,
+        _onFall = onFall,
         super(size: defaultSize) {
     position
       ..y = _bottomPositionOffset + parentSize.y - size.y
@@ -82,37 +91,64 @@ class PlayerAnimation extends SpriteAnimationComponent
 
     switch (actionFor(_states, isBusy: isBlocked)) {
       case PlayerAction.dying:
-        animation = _death;
+        _switchTo(_death, onFrame: _fallOn);
       case PlayerAction.reloading:
         _playRepeating(_reloading, onStart: _onReload);
       case PlayerAction.shooting:
-        _playRepeating(_shooting, onComplete: _onShoot);
+        _playRepeating(_shooting, onFrame: _shootOn);
       case PlayerAction.standing:
         // After a shot the gun stays raised until the player moves.
         if (animation != _shooting) {
-          animation = _standing;
+          _switchTo(_standing);
         }
       case PlayerAction.walking:
-        animation = _going;
+        _switchTo(_going, onFrame: _stepOn);
     }
+  }
+
+  /// Switches to [next] unless it already plays. A new animation starts with
+  /// a new ticker, so the callbacks are set on every switch.
+  void _switchTo(SpriteAnimation next,
+      {void Function()? onStart, void Function(int frame)? onFrame}) {
+    if (animation == next) {
+      return;
+    }
+
+    animation = next;
+    animationTicker
+      ?..onStart = onStart
+      ..onFrame = onFrame;
   }
 
   /// Switches to [next] and keeps looping it from the second frame for as
   /// long as the action lasts.
   void _playRepeating(SpriteAnimation next,
-      {void Function()? onStart, void Function()? onComplete}) {
-    if (animation != next) {
-      animation = next;
-      animationTicker
-        ?..onStart = onStart
-        ..onComplete = onComplete;
-    }
+      {void Function()? onStart, void Function(int frame)? onFrame}) {
+    _switchTo(next, onStart: onStart, onFrame: onFrame);
 
     final ticker = animationTicker!;
     if (ticker.done()) {
       ticker
         ..reset()
         ..currentIndex = 1;
+    }
+  }
+
+  void _shootOn(int frame) {
+    if (frame == PlayerAnimationSet.shotFrame) {
+      _onShoot();
+    }
+  }
+
+  void _stepOn(int frame) {
+    if (PlayerAnimationSet.stepFrames.contains(frame)) {
+      _onStep();
+    }
+  }
+
+  void _fallOn(int frame) {
+    if (frame == PlayerAnimationSet.fallFrame) {
+      _onFall();
     }
   }
 

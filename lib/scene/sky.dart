@@ -3,19 +3,21 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:simple_western/interface/gradient_background.dart';
+import 'package:simple_western/interface/mirrored_background.dart';
 import 'package:simple_western/interface/painted_background.dart';
 import 'package:simple_western/object/cloud.dart';
 
 class Sky extends PositionComponent with HasGameReference {
-  static const _minSkyHeight = 500.0;
-  static const _minSkyWidth = 1200.0;
-  static const _maxSkyWidth = 1720.0;
   static const _sunHeightFactor = .95;
   static const _cloudMinSpeed = 8.0;
   static const _cloudMaxSpeed = 30.0;
   static const _bottomLimiter = 150;
   static const _topLimiter = 75;
   static const _starterCloudPositions = [-.9, -.4, 0.6, 0.9];
+
+  /// Extra room around the screen covered by the backgrounds, so the edges
+  /// don't show while the match shakes.
+  static const _edgeMargin = 8.0;
 
   static const _sun = 'objects/sun.png';
   static const _sky = 'backgrounds/sky-bg.png';
@@ -31,8 +33,10 @@ class Sky extends PositionComponent with HasGameReference {
       GradientBackground(_topBgColor, _bottomBgColor);
   final SpriteComponent _sunComponent =
       SpriteComponent(anchor: Anchor.topCenter);
-  final SpriteComponent _skyComponent =
-      SpriteComponent(anchor: Anchor.bottomCenter);
+
+  /// Drawn at its own size, like the land, so its pixels stay square and as
+  /// big as the land's.
+  late final MirroredBackground _skyComponent;
 
   final List<Sprite> _cloudSprites = [];
 
@@ -41,7 +45,11 @@ class Sky extends PositionComponent with HasGameReference {
   @override
   Future<void> onLoad() async {
     _sunComponent.sprite = await Sprite.load(_sun);
-    _skyComponent.sprite = await Sprite.load(_sky);
+    _skyComponent = MirroredBackground(
+      await Sprite.load(_sky),
+      anchor: Anchor.bottomCenter,
+    );
+    _sunComponent.position.y = -_skyComponent.height * _sunHeightFactor;
 
     _cloudSprites.addAll([
       await Sprite.load(_cloud1),
@@ -86,22 +94,23 @@ class Sky extends PositionComponent with HasGameReference {
       return;
     }
 
-    final screenWidth = screenSize.x / localScale;
+    final screenWidth = screenSize.x / localScale + _edgeMargin * 2;
     final heightAboveSky = absoluteTopLeftPosition.y / localScale;
-
-    _skyComponent.size = Vector2(
-        max(min(screenWidth, _maxSkyWidth), _minSkyWidth),
-        size.y < _minSkyHeight ? _minSkyHeight : size.y);
-
-    _sunComponent.position.y = -_skyComponent.height * _sunHeightFactor;
 
     _paintedBgComponent
       ..size.x = screenWidth
-      ..size.y = heightAboveSky;
+      ..size.y = heightAboveSky + _edgeMargin;
 
     _gradientBgComponent
       ..size.x = screenWidth
       ..size.y = _skyComponent.height;
+  }
+
+  /// Half the width of the screen in local units: the sky's middle is in the
+  /// middle of the screen.
+  double get _visibleHalfWidth {
+    final localScale = absoluteScale.x;
+    return localScale > 0 ? game.size.x / localScale / 2 : 0;
   }
 
   Cloud _createCloud({double? x}) {
@@ -113,8 +122,10 @@ class Sky extends PositionComponent with HasGameReference {
 
     final sprite = _cloudSprites[(speed % 2).toInt()];
 
-    final cloudStartPosition =
-        x ?? (-sprite.srcSize.x - _skyComponent.width / 2);
+    // New clouds come in from just past the left edge of the sky or of the
+    // screen, whichever is further out.
+    final cloudStartPosition = x ??
+        -max(_skyComponent.width / 2, _visibleHalfWidth) - sprite.srcSize.x;
 
     final verticalPosition =
         -((_skyComponent.height - _topLimiter - _bottomLimiter) * randomFactor +
