@@ -3,38 +3,39 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/borderable.dart';
+import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/outside_shade.dart';
 import 'package:simple_western/interface/player_bars.dart';
 import 'package:simple_western/object/common_object.dart';
+import 'package:simple_western/object/ground_decal.dart';
 import 'package:simple_western/object/scenery.dart';
+import 'package:simple_western/scene/battle_map.dart';
 
 enum _Side { left, right }
 
 /// The arena: its borders, the cover, the plants and the players.
 class Battle extends PositionComponent with Borderable {
+  static const _firstRow = 80.0;
   static const _rowStep = 40.0;
 
   /// Share of the width between a team and its wall.
   static const _teamColumn = .3;
 
-  /// Cover on the left half. Each piece gets a twin of the same kind mirrored
-  /// onto the right half, so neither side has better cover.
-  static final _coverSlots = [
-    Vector2(100, 50),
-    Vector2(175, 215),
-    Vector2(320, 110),
-  ];
-
-  /// Heights of cover on the middle line, which mirrors onto itself.
-  static const _middleCoverHeights = [250.0];
-
   static const _plantsInside = 6;
-  static const _plantMargin = 8.0;
+
+  /// Room around each plant and each piece of cover. Twice it is more than
+  /// a player is tall, so a bush can't close a way between them.
+  static const _plantMargin = 14.0;
 
   /// Room kept free of plants around where a player starts.
-  static const _teamMargin = 24.0;
+  static const teamMargin = 24.0;
+
+  /// Flat details on the ground, and the room they keep from the cover.
+  static const _decals = 7;
+  static const _decalSize = Size(20, 14);
+  static const _decalMargin = 6.0;
 
   /// Scenery outside the walls on each side, and how far from them it goes.
   static const _sceneryPerSide = 5;
@@ -50,27 +51,24 @@ class Battle extends PositionComponent with Borderable {
   final Set<Player> _rightTeam;
   final Random _random = Random();
 
+  /// The props inside the arena, which turn see-through over a player
+  /// behind them.
+  final List<Scenery> _props = [];
+
   Battle(this._leftTeam, this._rightTeam, Vector2 size, Vector2 position)
       : super(size: size, position: position, anchor: Anchor.topCenter);
 
-  /// Kinds and positions of the cover in an arena [width] wide.
-  static List<(CommonObjectAsset, Vector2)> coverLayout(
-      double width, Random random) {
-    CommonObjectAsset pick() =>
-        CommonObjectAsset.randomOf(CommonObjectAsset.covers, random);
-
-    final layout = <(CommonObjectAsset, Vector2)>[];
-    for (final slot in _coverSlots) {
-      final kind = pick();
-      layout
-        ..add((kind, slot.clone()))
-        ..add((kind, Vector2(width - slot.x - kind.hitbox.$1, slot.y)));
-    }
-    for (final y in _middleCoverHeights) {
-      final kind = pick();
-      layout.add((kind, Vector2(width / 2 - kind.hitbox.$1 / 2, y)));
-    }
-    return layout;
+  /// Where the player in [row] of the left or the right team stands at the
+  /// start, in an arena [width] wide.
+  static Rect startOf(double width, {required bool left, required int row}) {
+    final playerSize = Player.standingSize;
+    final wallGap = width * _teamColumn;
+    return Rect.fromLTWH(
+      left ? wallGap : width - wallGap - playerSize.x,
+      _firstRow + row * _rowStep,
+      playerSize.x,
+      playerSize.y,
+    );
   }
 
   @override
@@ -78,14 +76,18 @@ class Battle extends PositionComponent with Borderable {
     _placeTeam(_leftTeam, _Side.left);
     _placeTeam(_rightTeam, _Side.right);
 
+    final map = BattleMap.all[_random.nextInt(BattleMap.all.length)];
     final cover = [
-      for (final (kind, position) in coverLayout(size.x, _random))
+      for (final (kind, position) in map.layout(size.x))
         CommonObject(position, kind),
     ];
+    final plants = _plantsAround(cover).toList();
+    _props.addAll([...cover, ...plants]);
 
     await addAll([
+      ..._decalsAround(cover),
       ...cover,
-      ..._plantsAround(cover),
+      ...plants,
       ..._sceneryOutside(_Side.left),
       ..._sceneryOutside(_Side.right),
       ..._leftTeam,
@@ -96,21 +98,31 @@ class Battle extends PositionComponent with Borderable {
     await super.onLoad();
   }
 
+  @override
+  void update(double dt) {
+    final living = [
+      for (final player in [..._leftTeam, ..._rightTeam])
+        if (!player.eliminated) player,
+    ];
+    for (final prop in _props) {
+      prop.seeThrough = living
+          .any((player) => prop.hides(player.body, player.footprint.bottom));
+    }
+
+    super.update(dt);
+  }
+
   void _placeTeam(Set<Player> team, _Side side) {
-    var y = _rowStep * 2;
-
+    var row = 0;
     for (final player in team) {
-      final wallGap = size.x * _teamColumn;
-      final x = side == _Side.left ? wallGap : size.x - wallGap - player.size.x;
-
+      final start = startOf(size.x, left: side == _Side.left, row: row++);
       if (side == _Side.right) {
         player.turnLeft();
       }
 
       player
-        ..position = Vector2(x, y)
+        ..position = Vector2(start.left, start.top)
         ..add(PlayerBars(player));
-      y += _rowStep;
     }
   }
 
@@ -119,10 +131,10 @@ class Battle extends PositionComponent with Borderable {
   /// matters for play; bushes only make players walk around them.
   Iterable<Scenery> _plantsAround(List<CommonObject> cover) sync* {
     final taken = [
-      for (final piece in cover) _footprint(piece.position, piece.asset),
+      for (final piece in cover)
+        _footprint(piece.position, piece.asset).inflate(_plantMargin),
       for (final player in [..._leftTeam, ..._rightTeam])
-        (player.position.toOffset() & player.size.toSize())
-            .inflate(_teamMargin),
+        (player.position.toOffset() & player.size.toSize()).inflate(teamMargin),
     ];
     var placed = 0;
 
@@ -133,7 +145,7 @@ class Battle extends PositionComponent with Borderable {
         _random.nextDouble() * (size.x - kind.hitbox.$1),
         _random.nextDouble() * (size.y - kind.hitbox.$2),
       );
-      final footprint = _footprint(position, kind);
+      final footprint = _footprint(position, kind).inflate(_plantMargin);
       if (taken.any(footprint.overlaps)) {
         continue;
       }
@@ -143,6 +155,35 @@ class Battle extends PositionComponent with Borderable {
       yield kind.isSolid
           ? CommonObject(position, kind)
           : Scenery(position, kind);
+    }
+  }
+
+  /// Stones, cracks and bones on the ground, apart from each other and from
+  /// the cover.
+  Iterable<GroundDecal> _decalsAround(List<CommonObject> cover) sync* {
+    final taken = [
+      for (final piece in cover)
+        _footprint(piece.position, piece.asset).inflate(_decalMargin),
+    ];
+    var placed = 0;
+
+    for (var attempt = 0; placed < _decals && attempt < 50; attempt++) {
+      final spot = Offset(
+            _random.nextDouble() * (size.x - _decalSize.width),
+            _random.nextDouble() * (size.y - _decalSize.height),
+          ) &
+          _decalSize;
+      if (taken.any(spot.overlaps)) {
+        continue;
+      }
+
+      taken.add(spot.inflate(_decalMargin));
+      placed++;
+      yield GroundDecal(
+        GroundDecal.assets[_random.nextInt(GroundDecal.assets.length)],
+        // Whole units keep the pixels even.
+        Vector2(spot.left.roundToDouble(), spot.top.roundToDouble()),
+      );
     }
   }
 
@@ -163,6 +204,5 @@ class Battle extends PositionComponent with Borderable {
   }
 
   static Rect _footprint(Vector2 position, CommonObjectAsset kind) =>
-      Rect.fromLTWH(position.x, position.y, kind.hitbox.$1, kind.hitbox.$2)
-          .inflate(_plantMargin);
+      Rect.fromLTWH(position.x, position.y, kind.hitbox.$1, kind.hitbox.$2);
 }
