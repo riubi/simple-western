@@ -23,6 +23,9 @@ class Scenery extends PositionComponent with Prioritized, Shadowable {
 
   SpriteComponent? _sprite;
 
+  /// What draws the prop, once it is loaded.
+  SpriteComponent? get spriteComponent => _sprite;
+
   @override
   ({Sprite sprite, Vector2 position, Vector2 size})? get shadowCaster {
     final sprite = _sprite;

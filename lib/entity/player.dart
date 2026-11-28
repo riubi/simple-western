@@ -187,7 +187,7 @@ class Player extends PositionComponent
     final muzzle = _pointAhead(_muzzleReach, _muzzleHeight);
     _addToArena(
         PixelEffects.muzzleFlash(muzzle, facing, priority: priority + 1));
-    _addToArena(Bullet(facing, shooter: this)
+    _addToArena(Bullet(facing, shooter: this, groundY: position.y + size.y)
       ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2)
       ..priority = priority + 1);
   }

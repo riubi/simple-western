@@ -8,6 +8,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFF799A28),
+    maxHp: 4,
   ),
   bush(
     asset: 'objects/bush.png',
@@ -36,6 +37,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFFB06E22),
+    maxHp: 3,
   ),
   crates(
     asset: 'objects/crates.png',
@@ -43,6 +45,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFFC98A3E),
+    maxHp: 5,
   ),
   rock(
     asset: 'objects/rock.png',
@@ -58,6 +61,7 @@ enum CommonObjectAsset {
     required this.isSolid,
     required this.isCover,
     required this.chipColor,
+    this.maxHp,
   });
 
   final String asset;
@@ -76,6 +80,18 @@ enum CommonObjectAsset {
 
   /// Colour of the bits a bullet knocks off it.
   final Color chipColor;
+
+  /// How many bullets break the prop, or null when they can't. Wood and
+  /// cactus break; trees and rocks stand whatever hits them.
+  final int? maxHp;
+
+  bool get isBreakable => maxHp != null;
+
+  /// The prop battered by bullets, as big as [asset].
+  String get damagedAsset => asset.replaceFirst('.png', '-hit.png');
+
+  /// What is left of the prop once it breaks, lying flat on the ground.
+  String get wreckAsset => asset.replaceFirst('.png', '-wreck.png');
 
   static List<CommonObjectAsset> get plants => [
         for (final asset in values)
