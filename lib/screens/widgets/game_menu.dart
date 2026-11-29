@@ -81,9 +81,9 @@ class GameMenu extends StatelessWidget {
 /// fires it; the pointer picks and fires too. All buttons are the same
 /// width — the widest label's — and the picked one wears a bright frame.
 class _Buttons extends StatefulWidget {
-  static const _gap = 8.0;
+  static const _gap = 6.0;
   static const _paddingH = 20.0;
-  static const _paddingV = 10.0;
+  static const _paddingV = 6.0;
   static const _frameWidth = 2.0;
   static const _dimFrame = Color(0x669C6B30);
   static const _pickedShade = Color(0x339C6B30);
