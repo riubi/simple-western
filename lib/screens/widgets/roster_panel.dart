@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 
 /// The roster of a game being put together: both teams and who drives every
-/// fighter. The host of an online game and anyone in a custom game edit it
-/// through the callbacks; a joining guest gets it read-only, to watch the
-/// lobby fill up.
+/// fighter. The host of an online game and anyone setting up a local one
+/// edit it through the callbacks; a joining guest gets it read-only, to
+/// watch the lobby fill up.
 class RosterPanel extends StatelessWidget {
   static const _fontSize = 14.0;
+  static const _portraitSize = 28.0;
   static const _columnGap = 48.0;
   static const _rowGap = 6.0;
 
@@ -15,6 +17,13 @@ class RosterPanel extends StatelessWidget {
 
   /// This device's driver tag: its entries are marked as its own.
   final String myDriver;
+
+  /// The keys this device's players play with, first to last, shown at
+  /// their entries: WASD, arrows. Empty on a touch screen.
+  final List<String> localKeyHints;
+
+  /// The teams shown, left to right; a survival setup shows only its own.
+  final List<int> teams;
 
   final void Function(int id)? onCycleFighter;
   final void Function(int id)? onMoveTeam;
@@ -26,6 +35,8 @@ class RosterPanel extends StatelessWidget {
   const RosterPanel({
     required this.roster,
     required this.myDriver,
+    this.localKeyHints = const [],
+    this.teams = const [0, 1],
     this.onCycleFighter,
     this.onMoveTeam,
     this.onRemove,
@@ -40,7 +51,10 @@ class RosterPanel extends StatelessWidget {
     String driverOf(RosterEntry entry) {
       final ordinal = seen[entry.driver] = (seen[entry.driver] ?? 0) + 1;
       if (entry.driver == myDriver) {
-        return ordinal > 1 ? 'YOU ($ordinal)' : 'YOU';
+        final hint = ordinal <= localKeyHints.length
+            ? ' · ${localKeyHints[ordinal - 1]}'
+            : '';
+        return 'YOU$hint';
       }
       if (entry.driver == MatchSetup.botDriver) {
         return 'BOT';
@@ -55,8 +69,8 @@ class RosterPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final team in [0, 1]) ...[
-          if (team == 1) const SizedBox(width: _columnGap),
+        for (final team in teams) ...[
+          if (team != teams.first) const SizedBox(width: _columnGap),
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -83,11 +97,12 @@ class RosterPanel extends StatelessWidget {
         if (onCycleFighter != null)
           TapText('< ',
               fontSize: _fontSize, onTap: () => onCycleFighter!(entry.id)),
-        GameText(entry.fighter.name.toUpperCase(), fontSize: _fontSize),
+        _Portrait(entry.fighter, size: _portraitSize),
+        GameText(' ${entry.fighter.name.toUpperCase()}  $driver',
+            fontSize: _fontSize),
         if (onCycleFighter != null)
           TapText(' >',
               fontSize: _fontSize, onTap: () => onCycleFighter!(entry.id)),
-        GameText('  $driver', fontSize: _fontSize),
         if (onMoveTeam != null)
           TapText('  <->',
               fontSize: _fontSize, onTap: () => onMoveTeam!(entry.id)),
@@ -96,4 +111,30 @@ class RosterPanel extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The fighter's face: the first frame of its idle sheet, pixels unsmoothed.
+class _Portrait extends StatelessWidget {
+  final Fighter fighter;
+  final double size;
+
+  const _Portrait(this.fighter, {required this.size});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1 / PlayerAnimationSet.idleTimes.length,
+            child: Image.asset(
+              'assets/images/fighters/${fighter.name}-idle.png',
+              height: size,
+              fit: BoxFit.fitHeight,
+              filterQuality: FilterQuality.none,
+            ),
+          ),
+        ),
+      );
 }

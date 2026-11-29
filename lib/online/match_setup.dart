@@ -71,11 +71,7 @@ class MatchSetup {
 
   bool get isFull => fightersIn(0) >= maxPerTeam && fightersIn(1) >= maxPerTeam;
 
-  bool get canStart =>
-      roster.isNotEmpty &&
-      roster.every((entry) => fightersIn(entry.team) <= maxPerTeam) &&
-      fightersIn(0) > 0 &&
-      fightersIn(1) > 0;
+  bool get canStart => fightersIn(0) > 0 && fightersIn(1) > 0;
 
   /// The first fighter nobody plays yet, so the fighters look different.
   Fighter nextFighter() {
