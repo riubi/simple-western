@@ -16,6 +16,9 @@ Pick one or two players in the lobby with `< 1 PLAYER >`.
 - **Duel**: alone against a bot, or two players against each other.
 - **Survival**: alone or together, hold the town's main street against waves of bandits, each bigger and quicker
   than the last. You get some health and a full clip back between waves.
+- **Online Duel** (in a browser): two players on two devices, connected directly over WebRTC — there is no server.
+  One player hosts and sends the shown code to the other (any messenger works); the guest pastes it, sends the
+  answer code back, and the host pastes that. The duel starts as soon as the browsers connect.
 
 ---
 
@@ -31,6 +34,8 @@ Pick one or two players in the lobby with `< 1 PLAYER >`.
 The game also runs on touch screens, in landscape. Move with the stick in the bottom-left corner, shoot and reload
 with the buttons on the right, pause with `II`. On touch screens the modes for one player are available: the others need
 two players on one keyboard.
+
+The web build is a PWA: open it in a phone's browser and add it to the home screen to play full screen, offline.
 
 💡 **Tip**: Watch your ammo! Running out in the middle of a duel can be deadly.
 

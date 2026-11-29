@@ -59,7 +59,10 @@ class Battle extends PositionComponent with Borderable {
   final Set<Player> _leftTeam;
   final Set<Player> _rightTeam;
   final BattleMap _map;
-  final Random _random = Random();
+
+  /// Given by the match in an online duel, so both ends build the same
+  /// plants, decals and scenery.
+  final Random _random;
 
   /// Each piece of the map's cover, where it stands and what stands there
   /// now: null once bullets broke it.
@@ -70,8 +73,10 @@ class Battle extends PositionComponent with Borderable {
   final List<Scenery> _props = [];
 
   Battle(this._leftTeam, this._rightTeam, this._map, Vector2 size,
-      Vector2 position)
-      : super(size: size, position: position, anchor: Anchor.topCenter);
+      Vector2 position,
+      {Random? random})
+      : _random = random ?? Random(),
+        super(size: size, position: position, anchor: Anchor.topCenter);
 
   BattleMap get map => _map;
 

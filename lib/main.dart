@@ -17,7 +17,8 @@ Future<void> main() async {
     ]);
   }
 
-  final game = GameWidget(game: GameApp());
+  final app = GameApp();
+  final game = GameWidget(game: app, focusNode: app.focusNode);
 
   runApp(MaterialApp(
     title: 'Simple Western - 2D Pixel Shooter.',
