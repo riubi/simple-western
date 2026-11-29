@@ -41,4 +41,19 @@ void main() {
 
     expect(reported, [Gun.clipSize - 1, Gun.clipSize]);
   });
+
+  test('refills the whole clip at once', () {
+    final gun = Gun()
+      ..shoot()
+      ..shoot()
+      ..shoot();
+    final reported = <int>[];
+    gun
+      ..addClipListener(reported.add)
+      ..refill()
+      ..refill();
+
+    expect(gun.bullets, Gun.clipSize);
+    expect(reported, [Gun.clipSize]);
+  });
 }

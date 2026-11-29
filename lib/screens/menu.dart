@@ -48,6 +48,10 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   bool _guideSeen = false;
   bool _canPause = false;
 
+  /// Whether two people play rather than one: the lobby lists the modes for
+  /// as many. Touch devices have only modes for one.
+  bool _forTwo = false;
+
   Menu({
     required List<GameMode> modes,
     required GameAudio audio,
@@ -87,15 +91,23 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     return true;
   }
 
+  bool get isPauseOpen => game.overlays.isActive(_pause);
+
   void togglePause() {
     if (!_canPause) {
       return;
     }
 
-    if (game.overlays.isActive(_pause)) {
+    if (isPauseOpen) {
       _closeOverlay();
     } else {
-      _openOverlay(_pause);
+      // The game stops one frame later, so the last frame it draws, which
+      // stays under the menu, has no score or other things shown only in
+      // play.
+      game.overlays
+        ..clear()
+        ..add(_pause);
+      game.add(_PauseAtNextFrame(() => isPauseOpen));
     }
   }
 
@@ -138,8 +150,21 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     game.resumeEngine();
   }
 
+  bool get _canChoosePlayers => _modes.any((mode) => mode.needsTwoPlayers);
+
   Map<String, VoidCallback> _modeButtons() => {
-        for (final mode in _modes) mode.title: () => _startGame(mode),
+        for (final mode in _modes)
+          if (mode.needsTwoPlayers == _forTwo)
+            mode.title: () => _startGame(mode),
+      };
+
+  /// Switches between the modes for one person and for two.
+  Map<String, VoidCallback> _playersButton() => {
+        if (_canChoosePlayers)
+          _forTwo ? '< 2 PLAYERS >' : '< 1 PLAYER >': () {
+            _forTwo = !_forTwo;
+            _openOverlay(_lobby);
+          },
       };
 
   Widget _buildIntro(BuildContext context, Game game) => SplashScreen(
@@ -150,6 +175,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   Widget _buildLobby(BuildContext context, Game game) => GameMenu(
         header: Image.asset(_logoAsset, width: 600),
         buttons: {
+          ..._playersButton(),
           ..._modeButtons(),
           'OPTIONS': () => _openOverlay(_options),
           'CREDITS': () => _openOverlay(_credits),
@@ -191,7 +217,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
               child: Image.asset(_creditsAsset, width: _creditsWidth),
             ),
             _contactText('Created by: Papina Ruslan'),
-            _linkLine('Contacts: clu@tut.by, ', _authorLinks),
+            _linkLine('Contacts: ', _authorLinks),
             _linkLine('Assets created by: ', _assetLinks),
           ],
         ),
@@ -228,5 +254,21 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     if (!await launchUrl(url)) {
       debugPrint('Could not launch $url');
     }
+  }
+}
+
+/// Pauses the game at its next update, if [_stillWanted] then, and goes.
+/// The frame drawn after that update is the last one before the pause.
+class _PauseAtNextFrame extends Component with HasGameReference {
+  final bool Function() _stillWanted;
+
+  _PauseAtNextFrame(this._stillWanted);
+
+  @override
+  void update(double dt) {
+    if (_stillWanted()) {
+      game.pauseEngine();
+    }
+    removeFromParent();
   }
 }

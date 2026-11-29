@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
+import 'package:simple_western/config/bot_skill.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/entity/bullet.dart';
@@ -13,7 +14,6 @@ import 'package:simple_western/object/common_object.dart';
 
 /// A computer-controlled player. It drives the same states as the keyboard.
 class Bot extends Player {
-  static const double _minReactionTime = 0.3;
   static const double _maxExtraReactionTime = 1.0;
   static const double _shootingTime = 0.35;
   static const double _reloadingTime = 0.95;
@@ -41,6 +41,7 @@ class Bot extends Player {
   ];
 
   final Iterable<Player> _targets;
+  final BotSkill _skill;
   final Random _random = Random();
 
   double _timeToAction = 0;
@@ -56,9 +57,14 @@ class Bot extends Player {
   ObjectState? _push;
   Rect? _obstacle;
 
-  Bot(PlayerAnimationSet animationSet, {required Iterable<Player> targets})
+  Bot(PlayerAnimationSet animationSet,
+      {required Iterable<Player> targets, BotSkill skill = BotSkill.duelist})
       : _targets = targets,
+        _skill = skill,
         super(KeyBindingSet.none(), animationSet);
+
+  @override
+  int get maxHp => _skill.hp ?? super.maxHp;
 
   /// Which way to step aside to get round [obstacle] when [mover] pushes
   /// against it: across the push, to the side of the obstacle the mover is
@@ -113,9 +119,27 @@ class Bot extends Player {
       }
     }
 
+    _stopOnTargetLine();
+
     super.update(dt);
 
     _watchForBeingStuck(dt);
+  }
+
+  /// Stops going up or down once on the target's line, if its skill says
+  /// so, rather than walking past it until the bot thinks again. It shoots
+  /// when it next does.
+  void _stopOnTargetLine() {
+    final target = _target;
+    if (_skill.stopsOnLine &&
+        _detour == null &&
+        target != null &&
+        _hasOneLineWithTarget(target) &&
+        currentStates.any([ObjectState.up, ObjectState.down].contains)) {
+      currentStates
+        ..remove(ObjectState.up)
+        ..remove(ObjectState.down);
+    }
   }
 
   void _findClosestTarget() {
@@ -172,7 +196,7 @@ class Bot extends Player {
   void _moveTowards(Player target) {
     if (_timeSinceDirectionChange < _changeDirectionCooldown) return;
 
-    _timeToAction = _minReactionTime;
+    _timeToAction = _skill.reactionTime;
     _timeSinceDirectionChange = 0;
 
     currentStates.clear();
@@ -187,10 +211,10 @@ class Bot extends Player {
     }
   }
 
-  /// Walks at a [target] hiding behind cover. Bumping into the cover, the
-  /// bot steps round it.
+  /// Walks at a [target] hiding behind cover or a friend. Bumping into
+  /// them, the bot steps round.
   void _goRoundCover(Player target) {
-    _timeToAction = _minReactionTime;
+    _timeToAction = _skill.reactionTime;
     currentStates
       ..clear()
       ..add(_towardsAcross(target));
@@ -201,7 +225,7 @@ class Bot extends Player {
 
   void _wanderRandomly() {
     _timeToAction =
-        _minReactionTime + _random.nextDouble() * _maxExtraReactionTime;
+        _skill.reactionTime + _random.nextDouble() * _maxExtraReactionTime;
     currentStates
       ..clear()
       ..add(_movementActions[_random.nextInt(_movementActions.length)]);
@@ -220,8 +244,8 @@ class Bot extends Player {
   bool _hasOneLineWithTarget(PositionComponent target) =>
       (target.position.y - position.y).abs() < _acceptableDistanceY;
 
-  /// Whether a bullet fired now would hit cover before [target] that it
-  /// can't break. Cover it can break the bot shoots through.
+  /// Whether a bullet fired now would hit a friend before [target], or
+  /// cover it can't break. Cover it can break the bot shoots through.
   bool _isShotBlocked(Player target) {
     final from = position.x + size.x / 2;
     final to = target.body.center.dx;
@@ -231,11 +255,16 @@ class Bot extends Player {
       max(from, to),
       shotHeight + Bullet.thickness / 2,
     );
-    return parent?.children.whereType<CommonObject>().any((prop) =>
+    final arena = parent?.children ?? const <Component>[];
+    return arena.whereType<CommonObject>().any((prop) =>
             prop.asset.isCover &&
             !prop.asset.isBreakable &&
-            prop.footprint.overlaps(line)) ??
-        false;
+            prop.footprint.overlaps(line)) ||
+        arena.whereType<Player>().any((other) =>
+            other != this &&
+            !other.eliminated &&
+            !_targets.contains(other) &&
+            other.body.overlaps(line));
   }
 
   /// Counts how long the bot has pushed without getting anywhere, and when

@@ -53,6 +53,64 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFF847460),
+  ),
+  trough(
+    asset: 'objects/trough.png',
+    hitbox: (34, 20),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFF847460),
+  ),
+  well(
+    asset: 'objects/well.png',
+    hitbox: (30, 40),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFF847460),
+  ),
+
+  // What stands along the town's street outside the arena, only to be seen.
+  lamp(
+    asset: 'objects/lamp.png',
+    hitbox: (10, 44),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFF3E3634),
+  ),
+  rail(
+    asset: 'objects/rail.png',
+    hitbox: (40, 16),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
+  ),
+  horse(
+    asset: 'objects/horse.png',
+    hitbox: (44, 32),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFF8A4E2A),
+  ),
+  wagon(
+    asset: 'objects/wagon.png',
+    hitbox: (64, 44),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
+  ),
+  house(
+    asset: 'objects/house.png',
+    hitbox: (88, 76),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
+  ),
+  shed(
+    asset: 'objects/shed.png',
+    hitbox: (64, 60),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
   );
 
   const CommonObjectAsset({
@@ -82,7 +140,7 @@ enum CommonObjectAsset {
   final Color chipColor;
 
   /// How many bullets break the prop, or null when they can't. Wood and
-  /// cactus break; trees and rocks stand whatever hits them.
+  /// cactus break; trees and stone stand whatever hits them.
   final int? maxHp;
 
   bool get isBreakable => maxHp != null;
@@ -92,11 +150,6 @@ enum CommonObjectAsset {
 
   /// What is left of the prop once it breaks, lying flat on the ground.
   String get wreckAsset => asset.replaceFirst('.png', '-wreck.png');
-
-  static List<CommonObjectAsset> get plants => [
-        for (final asset in values)
-          if (!asset.isCover) asset
-      ];
 
   static CommonObjectAsset randomOf(
           List<CommonObjectAsset> assets, Random random) =>

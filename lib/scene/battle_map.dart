@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:flame/components.dart';
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/config/setting.dart';
 
 /// A hand-made arena: the cover on its left half, which is mirrored onto the
 /// right half, and the cover on the middle line, which mirrors onto itself.
@@ -11,7 +14,34 @@ class BattleMap {
   /// Each piece of cover on the middle line and the y of its top.
   final List<(CommonObjectAsset, double y)> middle;
 
-  const BattleMap({required this.half, required this.middle});
+  final Setting setting;
+
+  const BattleMap({
+    required this.half,
+    required this.middle,
+    this.setting = Setting.desert,
+  });
+
+  /// One of [all], picked at random.
+  static BattleMap any(Random random) => all[random.nextInt(all.length)];
+
+  /// The town's main street, where the bandits come for the players in
+  /// waves. A stone well in the middle and troughs stand whatever hits them;
+  /// barrels and crates break, so the street gets barer wave by wave.
+  static const town = BattleMap(
+    setting: Setting.town,
+    half: [
+      (CommonObjectAsset.trough, 130, 60),
+      (CommonObjectAsset.barrel, 330, 60),
+      (CommonObjectAsset.crates, 100, 190),
+      (CommonObjectAsset.trough, 300, 220),
+      (CommonObjectAsset.barrel, 190, 270),
+    ],
+    middle: [
+      (CommonObjectAsset.well, 120),
+      (CommonObjectAsset.crates, 250),
+    ],
+  );
 
   /// The maps the arena picks from, made for an arena 800 by 320. Each
   /// keeps the cover away from where the teams start and leaves a way

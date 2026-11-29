@@ -1,9 +1,11 @@
 import 'dart:collection';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/config/setting.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/scene/battle.dart';
 import 'package:simple_western/scene/battle_map.dart';
@@ -26,8 +28,13 @@ void main() {
             Battle.startOf(width, left: left, row: row),
       ];
 
-  for (final (index, map) in BattleMap.all.indexed) {
-    group('map $index', () {
+  final maps = {
+    for (final (index, map) in BattleMap.all.indexed) 'map $index': map,
+    'town': BattleMap.town,
+  };
+
+  for (final MapEntry(key: name, value: map) in maps.entries) {
+    group(name, () {
       final layout = map.layout(width);
 
       test('every piece of cover has a mirrored twin of the same kind', () {
@@ -87,9 +94,48 @@ void main() {
     });
   }
 
-  test('each map keeps cover on both halves that bullets cannot break', () {
+  test('each map keeps cover that bullets cannot break', () {
     for (final map in BattleMap.all) {
       expect(map.half.where((piece) => !piece.$1.isBreakable), isNotEmpty);
+    }
+  });
+
+  test('the town keeps stone in the middle and on both halves', () {
+    expect(BattleMap.town.middle.where((piece) => !piece.$1.isBreakable),
+        isNotEmpty);
+    expect(BattleMap.town.half.where((piece) => !piece.$1.isBreakable),
+        isNotEmpty);
+  });
+
+  test('only the town has a street, and the desert props stay outside it', () {
+    expect(BattleMap.town.setting, Setting.town);
+    expect(Setting.town.street, isNotNull);
+    for (final map in BattleMap.all) {
+      expect(map.setting, Setting.desert);
+    }
+    expect(Setting.desert.outside, isNot(contains(CommonObjectAsset.trough)));
+    expect(Setting.desert.outside, isNot(contains(CommonObjectAsset.well)));
+    for (final setting in Setting.values) {
+      for (final plant in setting.plants) {
+        expect(plant.isCover, isFalse, reason: '$setting $plant');
+      }
+      for (final image in [setting.ground, setting.street]) {
+        if (image != null) {
+          expect(File('assets/images/$image').existsSync(), isTrue,
+              reason: image);
+        }
+      }
+    }
+  });
+
+  test('the town keeps the way in from the sides open', () {
+    final (top, bottom) = Setting.town.entry;
+    expect(bottom - top, greaterThan(Player.standingSize.y * 3));
+    for (final (kind, out, y) in Setting.town.frame) {
+      final rows = (y, y + kind.hitbox.$2);
+      final nearWall = out < 200;
+      final inTheWay = rows.$1 < bottom && rows.$2 > top;
+      expect(nearWall && inTheWay, isFalse, reason: '$kind at $out, $y');
     }
   });
 

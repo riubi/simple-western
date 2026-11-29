@@ -7,7 +7,9 @@ import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/touch_controls.dart';
+import 'package:simple_western/scene/battle_map.dart';
 import 'package:simple_western/scene/match.dart';
+import 'package:simple_western/scene/survival.dart';
 import 'package:simple_western/screens/menu.dart';
 
 class GameApp extends FlameGame with HasKeyboardHandlerComponents {
@@ -20,6 +22,10 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
   GameApp({bool? isTouchDevice})
       : isTouchDevice = isTouchDevice ?? Platforms.isTouchDevice();
+
+  /// Whether the game is paused with its menu open, rather than over or in
+  /// the lobby.
+  bool get isPauseMenuOpen => _menu.isPauseOpen;
 
   /// Two people can't share a phone screen, so touch devices get solo modes.
   List<GameMode> get availableModes => [
@@ -57,18 +63,21 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         rightTeam.add(Player.createSecond());
       case GameMode.pve:
         rightTeam.add(_createBot(botFighters.removeLast(), targets: leftTeam));
-      case GameMode.battle:
+      case GameMode.survivalCoop:
         leftTeam.add(Player.createSecond());
-        rightTeam
-          ..add(_createBot(botFighters.removeLast(), targets: leftTeam))
-          ..add(_createBot(botFighters.removeLast(), targets: leftTeam));
+      case GameMode.survival:
+        // The bandits come later, in waves.
+        break;
     }
+    final survival = mode.isSurvival ? Survival(leftTeam) : null;
 
     final match = Match(
       leftTeam,
       rightTeam,
       onFinish: _onMatchFinished,
       sideReserve: isTouchDevice ? TouchControls.sideReserve : 0,
+      map: survival != null ? BattleMap.town : null,
+      survival: survival,
     );
     _match = match;
     add(match);

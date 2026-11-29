@@ -1,10 +1,13 @@
+import 'dart:math';
+
 import 'package:flame/components.dart';
 import 'package:flutter/foundation.dart';
 
-/// Gives a component hit points and tells listeners about damage and
-/// elimination.
+/// Gives a component hit points and tells listeners about damage, healing
+/// and elimination.
 mixin Damageable on PositionComponent {
   final List<void Function(int hp)> _damageListeners = [];
+  final List<void Function(int hp)> _healListeners = [];
   final List<void Function()> _eliminationListeners = [];
 
   bool _eliminated = false;
@@ -31,6 +34,19 @@ mixin Damageable on PositionComponent {
     }
   }
 
+  /// Gives back up to [amount] hit points, never more than [maxHp]. The
+  /// eliminated stay down.
+  void heal(int amount) {
+    if (_eliminated || hp >= maxHp) {
+      return;
+    }
+
+    hp = min(maxHp, hp + amount);
+    for (final listener in List.of(_healListeners)) {
+      listener(hp);
+    }
+  }
+
   @mustCallSuper
   void onEliminating() {
     for (final listener in List.of(_eliminationListeners)) {
@@ -43,6 +59,12 @@ mixin Damageable on PositionComponent {
 
   void removeDamageListener(void Function(int hp) listener) =>
       _damageListeners.remove(listener);
+
+  void addHealListener(void Function(int hp) listener) =>
+      _healListeners.add(listener);
+
+  void removeHealListener(void Function(int hp) listener) =>
+      _healListeners.remove(listener);
 
   void addEliminationListener(void Function() listener) =>
       _eliminationListeners.add(listener);
