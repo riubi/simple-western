@@ -167,6 +167,30 @@ class MatchSetup {
   MatchSetup withSeed(int seed) =>
       MatchSetup(seed: seed, roster: roster, survival: survival);
 
+  /// Everyone in one team, trimmed to what the arena holds: the people
+  /// first, then the bots. Unchanged when the people alone don't fit.
+  MatchSetup toSurvival() {
+    final humans = <RosterEntry>[];
+    final bots = <RosterEntry>[];
+    for (final entry in roster) {
+      (entry.driver == botDriver ? bots : humans).add(entry.copyWith(team: 0));
+    }
+    if (humans.length > maxPerTeam) {
+      return this;
+    }
+    return MatchSetup(
+      seed: seed,
+      survival: true,
+      roster: [...humans, ...bots.take(maxPerTeam - humans.length)],
+    );
+  }
+
+  /// Back to two teams; a right team nobody is on gets a bot to shoot at.
+  MatchSetup toDuel() {
+    final next = MatchSetup(seed: seed, roster: roster);
+    return next.fightersIn(1) == 0 ? next.added(botDriver) : next;
+  }
+
   Map<String, dynamic> toJson() => {
         'seed': seed,
         'sv': survival,

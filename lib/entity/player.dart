@@ -112,14 +112,6 @@ class Player extends PositionComponent
     );
   }
 
-  static Player createFirst() =>
-      Player(KeyBindingSet.wasd(), PlayerAnimationSet.of(Fighter.drifter),
-          label: '1');
-
-  static Player createSecond() =>
-      Player(KeyBindingSet.arrows(), PlayerAnimationSet.of(Fighter.outlaw),
-          label: '2');
-
   @override
   int get maxHp => _maxHp;
 

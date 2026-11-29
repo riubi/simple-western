@@ -11,22 +11,21 @@ import 'package:simple_western/screens/widgets/roster_panel.dart';
 
 /// The local game setup: every local game is put together here, the same
 /// way the online host gathers its roster. A duel edits both teams freely;
-/// a survival keeps only its own, the bandits come in waves.
+/// a survival gathers everyone, bots included, in one team, and the bandits
+/// come in waves.
 class PlayMenu extends StatefulWidget {
   /// The slot the game is set up from; it can't be removed.
   static const _starterId = 0;
 
   final bool isTouchDevice;
   final GameAudio audio;
-  final void Function(MatchSetup setup) onStartDuel;
-  final void Function(int players) onStartSurvival;
+  final void Function(MatchSetup setup) onStart;
   final VoidCallback onBack;
 
   const PlayMenu({
     required this.isTouchDevice,
     required this.audio,
-    required this.onStartDuel,
-    required this.onStartSurvival,
+    required this.onStart,
     required this.onBack,
     super.key,
   });
@@ -36,8 +35,6 @@ class PlayMenu extends StatefulWidget {
 }
 
 class _PlayMenuState extends State<PlayMenu> {
-  bool _survival = false;
-
   late MatchSetup _setup = MatchSetup(
     seed: Random().nextInt(1 << 31),
     roster: const [
@@ -53,6 +50,8 @@ class _PlayMenuState extends State<PlayMenu> {
           driver: MatchSetup.botDriver),
     ],
   );
+
+  bool get _survival => _setup.survival;
 
   int get _humans => _setup.roster
       .where((entry) => entry.driver == MatchSetup.hostDriver)
@@ -87,10 +86,8 @@ class _PlayMenuState extends State<PlayMenu> {
         ),
       ],
       buttons: {
-        if (_canAddHuman && (_survival || !_setup.isFull))
-          'ADD 2P': _addSecondPlayer,
-        if (!_survival && !_setup.isFull)
-          'ADD BOT': () => _edit((s) => s.added(MatchSetup.botDriver)),
+        if (_canAddHuman && !_setup.isFull) 'ADD 2P': _addSecondPlayer,
+        if (!_setup.isFull) 'ADD BOT': _addBot,
         if (_canStart) 'START': _start,
         'BACK': widget.onBack,
       },
@@ -99,29 +96,16 @@ class _PlayMenuState extends State<PlayMenu> {
 
   bool get _canStart => _survival ? _humans > 0 : _setup.canStart;
 
-  void _start() {
-    if (_survival) {
-      widget.onStartSurvival(_humans);
-    } else {
-      widget.onStartDuel(_setup);
-    }
-  }
+  void _start() => widget.onStart(_setup);
 
-  void _toggleMode() => setState(() {
-        _survival = !_survival;
-        if (_survival) {
-          _setup = MatchSetup(seed: _setup.seed, roster: [
-            for (final entry in _setup.roster)
-              if (entry.driver == MatchSetup.hostDriver)
-                entry.copyWith(team: 0),
-          ]);
-        } else if (_setup.fightersIn(1) == 0) {
-          _setup = _setup.added(MatchSetup.botDriver);
-        }
-      });
+  void _toggleMode() =>
+      _edit((setup) => setup.survival ? setup.toDuel() : setup.toSurvival());
 
   void _addSecondPlayer() =>
       _edit((s) => s.added(MatchSetup.hostDriver, team: _survival ? 0 : null));
+
+  void _addBot() =>
+      _edit((s) => s.added(MatchSetup.botDriver, team: _survival ? 0 : null));
 
   void _edit(MatchSetup Function(MatchSetup) change) =>
       setState(() => _setup = change(_setup));

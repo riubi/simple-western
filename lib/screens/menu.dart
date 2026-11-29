@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simple_western/audio/game_audio.dart';
-import 'package:simple_western/config/game_mode.dart';
 import 'package:simple_western/game_app.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_session.dart';
@@ -50,7 +49,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
 
   final GameAudio _audio;
   final bool _isTouchDevice;
-  final void Function(GameMode mode) _onStart;
   final void Function() _onStop;
   final void Function(MatchSetup setup) _onStartCustom;
   final void Function(OnlineSession session, MatchSetup setup) _onStartOnline;
@@ -78,14 +76,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   Menu({
     required GameAudio audio,
     required bool isTouchDevice,
-    required void Function(GameMode mode) onStart,
     required void Function() onStop,
     required void Function(MatchSetup setup) onStartCustom,
     required void Function(OnlineSession session, MatchSetup setup)
         onStartOnline,
   })  : _audio = audio,
         _isTouchDevice = isTouchDevice,
-        _onStart = onStart,
         _onStop = onStop,
         _onStartCustom = onStartCustom,
         _onStartOnline = onStartOnline;
@@ -165,13 +161,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     _closeOverlay();
   }
 
-  void _startSurvival(int players) {
-    _canPause = true;
-    _closeOverlay();
-    _onStart(players == 2 ? GameMode.survivalCoop : GameMode.survival);
-    _showGuideOnce();
-  }
-
   void _startCustom(MatchSetup setup) {
     _canPause = true;
     _closeOverlay();
@@ -243,8 +232,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   Widget _buildPlay(BuildContext context, Game game) => PlayMenu(
         isTouchDevice: _isTouchDevice,
         audio: _audio,
-        onStartDuel: _startCustom,
-        onStartSurvival: _startSurvival,
+        onStart: _startCustom,
         onBack: () => _openOverlay(_lobby),
       );
 

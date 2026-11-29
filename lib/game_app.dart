@@ -4,7 +4,6 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
 import 'package:simple_western/audio/game_audio.dart';
-import 'package:simple_western/config/game_mode.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/platforms.dart';
 import 'package:simple_western/config/player_animation_set.dart';
@@ -56,7 +55,6 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     _menu = Menu(
       audio: audio,
       isTouchDevice: isTouchDevice,
-      onStart: startMatch,
       onStop: stopMatch,
       onStartCustom: startCustomMatch,
       onStartOnline: startOnlineMatch,
@@ -66,54 +64,6 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     await audio.preload();
 
     await super.onLoad();
-  }
-
-  void startMatch(GameMode mode) {
-    stopMatch();
-
-    final Set<Player> leftTeam = {Player.createFirst()};
-    final Set<Player> rightTeam = {};
-    // Bots look like none of the people and none of each other.
-    final botFighters = [Fighter.sheriff, Fighter.bandit, Fighter.ranger]
-      ..shuffle();
-
-    switch (mode) {
-      case GameMode.pvp:
-        rightTeam.add(Player.createSecond());
-      case GameMode.pve:
-        rightTeam.add(_createBot(botFighters.removeLast(), targets: leftTeam));
-      case GameMode.survivalCoop:
-        leftTeam.add(Player.createSecond());
-      case GameMode.survival:
-        // The bandits come later, in waves.
-        break;
-    }
-    final survival = mode.isSurvival ? Survival(leftTeam) : null;
-    _leftTeam = leftTeam;
-    _rightTeam = rightTeam;
-    _survival = survival;
-
-    final match = Match(
-      leftTeam,
-      rightTeam,
-      onFinish: _onMatchFinished,
-      sideReserve: isTouchDevice ? TouchControls.sideReserve : 0,
-      map: survival != null ? BattleMap.town : null,
-      survival: survival,
-    );
-    _match = match;
-    add(match);
-
-    if (isTouchDevice) {
-      final controls =
-          TouchControls(leftTeam.first, onPause: _menu.togglePause);
-      _touchControls = controls;
-      add(controls);
-    }
-
-    _menu.rematch = () => startMatch(mode);
-
-    audio.playMusic(Music.match);
   }
 
   /// Starts an offline match from the setup the play menu put together.
@@ -252,6 +202,8 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         bot.add(NetReporter(bot, entry.id, session.send));
       }
       (team == 0 ? leftTeam : rightTeam).add(bot);
+      // The host drives its bots, so it breathes them back between waves.
+      localPlayers.add(bot);
     }
 
     final survival = setup.survival
@@ -369,7 +321,4 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     }
     return 'WAVE ${survival.wave} · ${survival.kills} DOWN';
   }
-
-  Bot _createBot(Fighter fighter, {required Set<Player> targets}) =>
-      Bot(PlayerAnimationSet.of(fighter), targets: targets);
 }
