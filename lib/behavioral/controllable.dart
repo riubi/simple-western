@@ -21,6 +21,10 @@ mixin Controllable on PositionComponent implements KeyboardHandler {
 
   PositionComponent get animation;
 
+  /// Whether something else, the network for one, moves the component:
+  /// [update] then only updates the children, and [pace] is theirs to set.
+  bool get isExternallyDriven => false;
+
   void initControl(
       int xSpeed, int ySpeed, KeyBindingSet keySet, bool Function() isBlocked) {
     _xSpeed = xSpeed;
@@ -42,6 +46,10 @@ mixin Controllable on PositionComponent implements KeyboardHandler {
   @override
   void update(double dt) {
     super.update(dt);
+
+    if (isExternallyDriven) {
+      return;
+    }
 
     if (_isDeadOrBlocked() || dt <= 0) {
       pace = 0;

@@ -180,9 +180,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
           if (setup != null) {
             _restartOnlineRound(setup.withSeed(seed));
           }
-        case StatesMessage(:final player):
+        case SnapshotMessage(:final player):
           _drivers[player]?.apply(message);
-        case PositionMessage(:final player):
+        case ShootMessage(:final player):
           _drivers[player]?.apply(message);
         case HpMessage(:final player):
           _drivers[player]?.apply(message);

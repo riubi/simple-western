@@ -8,21 +8,25 @@ import 'package:simple_western/online/match_setup.dart';
 /// relays the gameplay messages to the other guests.
 sealed class OnlineMessage {
   static const _type = 't';
-  static const _states = 's';
-  static const _position = 'p';
+  static const _snapshot = 'u';
+  static const _shoot = 'f';
   static const _hp = 'h';
   static const _hello = 'hi';
   static const _roster = 'ro';
   static const _start = 'go';
   static const _rematch = 're';
 
-  /// The states a player holds: the same set the keyboard, the touch
-  /// controls and the bots write. Sorted, so the same states encode to the
-  /// same message and resends are easy to skip.
-  static String encodeStates(int player, Set<ObjectState> states) =>
+  /// A player's place and held states, packed together so they never apply
+  /// apart. Sent twenty times a second; the far side interpolates between
+  /// the snapshots. The states are sorted, so the same ones encode to the
+  /// same message.
+  static String encodeSnapshot(
+          int player, double x, double y, Set<ObjectState> states) =>
       jsonEncode({
-        _type: _states,
+        _type: _snapshot,
         'i': player,
+        'x': (x * 10).round() / 10,
+        'y': (y * 10).round() / 10,
         'v': sortedStates(states),
       });
 
@@ -30,13 +34,17 @@ sealed class OnlineMessage {
   static List<String> sortedStates(Set<ObjectState> states) =>
       [for (final state in states) state.name]..sort();
 
-  /// Where a player really is, to correct the local simulation's drift.
-  /// Sent a dozen times a second.
-  static String encodePosition(int player, double x, double y) => jsonEncode({
-        _type: _position,
+  /// A bullet leaving the muzzle at (x, y), flying in [direction] (1 right,
+  /// -1 left). The owner reports where the bullet really left, so every
+  /// screen flies the same one rather than re-guessing it from the lagged
+  /// figure.
+  static String encodeShoot(int player, double x, double y, double direction) =>
+      jsonEncode({
+        _type: _shoot,
         'i': player,
         'x': (x * 10).round() / 10,
         'y': (y * 10).round() / 10,
+        'd': direction.round(),
       });
 
   /// The owner's hit points for its player. A player is damaged only on its
@@ -78,21 +86,27 @@ sealed class OnlineMessage {
     }
 
     switch (decoded[_type]) {
-      case _states:
-        final player = decoded['i'];
-        final values = decoded['v'];
-        if (player is! int || values is! List) return null;
+      case _snapshot:
+        final (player, x, y, values) =
+            (decoded['i'], decoded['x'], decoded['y'], decoded['v']);
+        if (player is! int || x is! num || y is! num || values is! List) {
+          return null;
+        }
         final states = <ObjectState>{};
         for (final value in values) {
           for (final state in ObjectState.values) {
             if (state.name == value) states.add(state);
           }
         }
-        return StatesMessage(player, states);
-      case _position:
-        final (player, x, y) = (decoded['i'], decoded['x'], decoded['y']);
-        if (player is! int || x is! num || y is! num) return null;
-        return PositionMessage(player, x.toDouble(), y.toDouble());
+        return SnapshotMessage(player, x.toDouble(), y.toDouble(), states);
+      case _shoot:
+        final (player, x, y, direction) =
+            (decoded['i'], decoded['x'], decoded['y'], decoded['d']);
+        if (player is! int || x is! num || y is! num || direction is! int) {
+          return null;
+        }
+        return ShootMessage(
+            player, x.toDouble(), y.toDouble(), direction.toDouble());
       case _hp:
         final (player, hp) = (decoded['i'], decoded['v']);
         if (player is! int || hp is! int) return null;
@@ -129,17 +143,22 @@ sealed class OnlineMessage {
       ];
 }
 
-final class StatesMessage extends OnlineMessage {
-  final int player;
-  final Set<ObjectState> states;
-  StatesMessage(this.player, this.states);
-}
-
-final class PositionMessage extends OnlineMessage {
+final class SnapshotMessage extends OnlineMessage {
   final int player;
   final double x;
   final double y;
-  PositionMessage(this.player, this.x, this.y);
+  final Set<ObjectState> states;
+  SnapshotMessage(this.player, this.x, this.y, this.states);
+}
+
+final class ShootMessage extends OnlineMessage {
+  final int player;
+  final double x;
+  final double y;
+
+  /// 1 flying right, -1 left.
+  final double direction;
+  ShootMessage(this.player, this.x, this.y, this.direction);
 }
 
 final class HpMessage extends OnlineMessage {

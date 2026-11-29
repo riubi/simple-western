@@ -96,8 +96,8 @@ class OnlineSession {
 
     // Gameplay messages go on to the other guests untouched, so everyone's
     // screen sees every player. Session messages are for the host alone.
-    if (message is StatesMessage ||
-        message is PositionMessage ||
+    if (message is SnapshotMessage ||
+        message is ShootMessage ||
         message is HpMessage) {
       final host = _host!;
       for (final other in _peers) {
