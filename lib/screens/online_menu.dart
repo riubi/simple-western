@@ -2,36 +2,43 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/interface/game_text_style.dart';
+import 'package:simple_western/online/host_transport.dart';
+import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_code.dart';
+import 'package:simple_western/online/online_message.dart';
+import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/online/peer_transport.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
+import 'package:simple_western/screens/widgets/roster_panel.dart';
 
 enum _Step {
   /// Choosing between hosting and joining.
   pick,
 
-  /// The offer code is shown; waiting for the guest's answer code.
+  /// The host's lobby: the roster fills as guests answer the invites.
   hosting,
 
   /// Waiting for the host's code to be pasted.
   joining,
 
-  /// The answer code is shown; the duel starts when the host takes it.
+  /// The answer code is shown; the match starts when the host starts it.
   joined,
 }
 
-/// The online duel lobby. There is no server: the two players swap the
-/// codes shown here by hand (a messenger, a call), and the browsers connect
-/// to each other directly.
+/// The online game lobby. There is no server: the players swap the codes
+/// shown here by hand (a messenger, a call), and the browsers connect to
+/// each other directly. The host is the centre of the star: every guest
+/// swaps codes with it alone, and it relays the gameplay messages between
+/// the guests.
 ///
-/// Hosting shows a code to send to the guest and takes their answer code;
-/// joining takes the host's code and shows the answer to send back. Either
-/// way [onStart] fires when the channel between the two browsers opens.
+/// Hosting shows the roster and an invite code per guest; joining takes
+/// the host's code and shows the answer to send back. Either way [onStart]
+/// fires when the host starts the match.
 class OnlineMenu extends StatefulWidget {
-  final void Function(PeerTransport transport,
-      {required bool asHost, required int seed}) onStart;
+  final void Function(OnlineSession session, MatchSetup setup) onStart;
   final VoidCallback onBack;
 
   const OnlineMenu({required this.onStart, required this.onBack, super.key});
@@ -41,7 +48,19 @@ class OnlineMenu extends StatefulWidget {
 }
 
 class _OnlineMenuState extends State<OnlineMenu> {
-  PeerTransport? _transport;
+  OnlineSession? _session;
+
+  /// Host only: the invites go through it, the session routes the rest.
+  HostTransport? _hostTransport;
+  int _nextPeerId = 1;
+
+  /// Which guest holds which roster entry, so a leaving guest's slot goes.
+  final Map<int, int> _peerEntries = {};
+
+  /// The invite waiting for its answer, if any: one at a time.
+  int? _invitingId;
+
+  MatchSetup _setup = const MatchSetup(seed: 0, roster: []);
   _Step _step = _Step.pick;
 
   /// The code this side made, to send to the other player.
@@ -49,8 +68,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
   String? _error;
   bool _busy = false;
 
-  /// Whether the transport went on to a started duel: the lobby goes away
-  /// when the duel starts, but the channel stays.
+  /// Whether the session went on to a started match: the lobby goes away
+  /// when the match starts, but the channels stay.
   bool _started = false;
 
   final _codeInput = TextEditingController();
@@ -58,50 +77,154 @@ class _OnlineMenuState extends State<OnlineMenu> {
   @override
   void dispose() {
     if (!_started) {
-      _transport?.close();
+      _session?.close();
     }
     _codeInput.dispose();
     super.dispose();
   }
 
-  Future<void> _host() async {
-    final transport = PeerTransport();
-    final seed = Random().nextInt(1 << 31);
+  void _host() {
+    final transport = HostTransport();
+    final session = OnlineSession.host(transport);
+    session.onPeerOpen = _onPeerOpen;
+    session.onPeerClose = _onPeerClose;
     setState(() {
-      _transport = transport;
+      _session = session;
+      _hostTransport = transport;
+      _setup = const MatchSetup(seed: 0, roster: [
+        RosterEntry(
+            id: 0,
+            fighter: Fighter.drifter,
+            team: 0,
+            driver: MatchSetup.hostDriver),
+      ]);
       _step = _Step.hosting;
+      _error = null;
+    });
+  }
+
+  Future<void> _invite() async {
+    final id = _nextPeerId++;
+    setState(() {
+      _invitingId = id;
       _busy = true;
       _error = null;
     });
-    transport.onOpen = () {
-      _started = true;
-      widget.onStart(transport, asHost: true, seed: seed);
-    };
     try {
-      final sdp = await transport.host();
+      final sdp = await _hostTransport!.invite(id);
       setState(() {
-        _ownCode = OnlineCode.encode(sdp, seed: seed);
+        _ownCode = OnlineCode.encode(sdp);
         _busy = false;
       });
     } catch (_) {
-      _fail('Could not create a game. Another browser?');
+      _fail('Could not create an invite. Another browser?');
     }
+  }
+
+  Future<void> _acceptAnswer() async {
+    setState(() => _busy = true);
+    try {
+      await _hostTransport!
+          .accept(_invitingId!, OnlineCode.decode(_codeInput.text));
+      // The channel opens on its own now, and onPeerOpen fills the slot.
+      setState(() => _busy = false);
+    } on FormatException {
+      _fail("That doesn't look like a game code.");
+    } catch (_) {
+      _fail('Could not take the answer. A fresh code?');
+    }
+  }
+
+  void _onPeerOpen(int id) {
+    // The lobby may be gone already: a guest whose invite was still open
+    // when the host started connects to a match it isn't in.
+    if (!mounted || _started) {
+      return;
+    }
+
+    setState(() {
+      _invitingId = null;
+      _ownCode = null;
+      _busy = false;
+      _setup = _setup.added('$id');
+      _peerEntries[id] = _setup.roster.last.id;
+      _broadcastRoster();
+    });
+  }
+
+  void _onPeerClose(int id) {
+    // A guest leaving mid-match leaves its figure standing; only the lobby
+    // takes the slot back.
+    if (!mounted || _started) {
+      return;
+    }
+
+    setState(() {
+      final entryId = _peerEntries.remove(id);
+      if (entryId != null) {
+        _setup = _setup.removed(entryId);
+      }
+      if (_invitingId == id) {
+        _invitingId = null;
+        _ownCode = null;
+      }
+      _broadcastRoster();
+    });
+  }
+
+  void _edit(MatchSetup Function(MatchSetup) change) => setState(() {
+        _setup = change(_setup);
+        _broadcastRoster();
+      });
+
+  void _remove(int id) {
+    final entry = _setup.roster.firstWhere((entry) => entry.id == id);
+    if (entry.driver == MatchSetup.botDriver) {
+      _edit((setup) => setup.removed(id));
+    } else {
+      // The peer's close takes its slot away and tells the rest.
+      _hostTransport!.closePeer(int.parse(entry.driver));
+    }
+  }
+
+  void _moveTeam(int id) => _edit((setup) => setup.movedToOtherTeam(id));
+
+  void _broadcastRoster() =>
+      _session!.send(OnlineMessage.encodeRoster(_setup.roster));
+
+  void _start() {
+    final setup = _setup.withSeed(Random().nextInt(1 << 31));
+    _session!.send(OnlineMessage.encodeStart(setup));
+    _started = true;
+    widget.onStart(_session!, setup);
   }
 
   Future<void> _join() async {
     final transport = PeerTransport();
+    final session = OnlineSession.guest(transport);
+    session.onMessage = (message) {
+      switch (message) {
+        case RosterMessage(:final roster):
+          setState(() => _setup = MatchSetup(seed: 0, roster: roster));
+        case StartMessage(:final setup):
+          _started = true;
+          widget.onStart(session, setup);
+        default:
+      }
+    };
+    session.onClosed = () {
+      if (!_started) {
+        _fail('The host is gone.');
+      }
+    };
+
     setState(() {
-      _transport = transport;
+      _session = session;
       _busy = true;
       _error = null;
     });
     try {
-      final offer = OnlineCode.decode(_codeInput.text);
-      transport.onOpen = () {
-        _started = true;
-        widget.onStart(transport, asHost: false, seed: offer.seed!);
-      };
-      final sdp = await transport.join(offer.sdp);
+      final sdp = await transport.join(OnlineCode.decode(_codeInput.text));
       setState(() {
         _ownCode = OnlineCode.encode(sdp);
         _step = _Step.joined;
@@ -114,19 +237,6 @@ class _OnlineMenuState extends State<OnlineMenu> {
     }
   }
 
-  Future<void> _acceptAnswer() async {
-    setState(() => _busy = true);
-    try {
-      await _transport!.accept(OnlineCode.decode(_codeInput.text).sdp);
-      // The channel opens on its own now, and onOpen starts the duel.
-      setState(() => _busy = false);
-    } on FormatException {
-      _fail("That doesn't look like a game code.");
-    } catch (_) {
-      _fail('Could not take the answer. A fresh code?');
-    }
-  }
-
   void _fail(String error) => setState(() {
         _busy = false;
         _error = error;
@@ -134,25 +244,44 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   @override
   Widget build(BuildContext context) => GameMenu(
-        title: 'ONLINE DUEL',
+        title: 'ONLINE GAME',
         content: [
-          GameText(
-            'No server: swap the codes with the other player,\n'
+          const GameText(
+            'No server: swap the codes with the other players,\n'
             'the browsers connect directly.',
             fontSize: 14,
             align: TextAlign.center,
           ),
           const SizedBox(height: 16),
+          if (_step == _Step.hosting) ...[
+            RosterPanel(
+              roster: _setup.roster,
+              myDriver: MatchSetup.hostDriver,
+              onCycleFighter: (id) => _edit((setup) => setup.cycledFighter(id)),
+              onMoveTeam: _moveTeam,
+              onRemove: _remove,
+              // The host stays in its own game.
+              canRemove: (entry) => entry.driver != MatchSetup.hostDriver,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (_step == _Step.joined) ...[
+            RosterPanel(
+              roster: _setup.roster,
+              myDriver: _session?.myDriver ?? '',
+            ),
+            const SizedBox(height: 16),
+          ],
           if (_ownCode != null) ...[
             GameText(
               _step == _Step.hosting
-                  ? 'Send this code to the other player:'
+                  ? 'Send this code to the joining player:'
                   : 'Send this answer back to the host:',
               fontSize: 14,
             ),
             _CodeBox(code: _ownCode!),
           ],
-          if (_step == _Step.hosting || _step == _Step.joining)
+          if (_invitingId != null || _step == _Step.joining)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: SizedBox(
@@ -160,7 +289,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
                 child: _CodeField(
                   controller: _codeInput,
                   hint: _step == _Step.hosting
-                      ? 'Paste the answer code'
+                      ? 'Paste their answer code'
                       : 'Paste the host code',
                 ),
               ),
@@ -168,7 +297,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
           if (_step == _Step.joined && !_busy)
             const Padding(
               padding: EdgeInsets.only(top: 12),
-              child: GameText('Waiting for the host to connect…', fontSize: 14),
+              child: GameText('Waiting for the host to start…', fontSize: 14),
             ),
           if (_error != null)
             Padding(
@@ -182,15 +311,23 @@ class _OnlineMenuState extends State<OnlineMenu> {
             ),
         ],
         buttons: {
-          if (_step == _Step.pick) 'HOST A DUEL': _host,
+          if (_step == _Step.pick) 'HOST A GAME': _host,
           if (_step == _Step.pick)
-            'JOIN A DUEL': () => setState(() => _step = _Step.joining),
+            'JOIN A GAME': () => setState(() => _step = _Step.joining),
           if (_step == _Step.joining) 'GET THE ANSWER CODE': _join,
-          if (_step == _Step.hosting && _ownCode != null)
+          if (_step == _Step.hosting &&
+              _invitingId == null &&
+              _setup.roster.length < MatchSetup.maxPerTeam * 2)
+            'INVITE A PLAYER': _invite,
+          if (_step == _Step.hosting && _invitingId != null && _ownCode != null)
             'CONNECT': _acceptAnswer,
+          if (_step == _Step.hosting && !_setup.isFull) 'ADD BOT': _addBot,
+          if (_step == _Step.hosting && _setup.canStart) 'START': _start,
           'BACK': widget.onBack,
         },
       );
+
+  void _addBot() => _edit((setup) => setup.added(MatchSetup.botDriver));
 }
 
 /// A shown code, selectable for copying and with a copy button.

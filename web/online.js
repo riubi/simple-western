@@ -1,16 +1,23 @@
-// WebRTC glue for online duels, without any server: the two players swap
-// the codes the Dart side shows them by hand. The codes are the session
+// WebRTC glue for online games, without any server: the players swap the
+// codes the Dart side shows them by hand. The codes are the session
 // descriptions with the ICE candidates already gathered inside, so each
 // side's code is complete and no trickle channel is needed.
 //
+// The star's centre is the host: it keeps one connection per guest, and
+// each guest keeps its single one to the host. The Dart side relays the
+// guests' messages through the host.
+//
 // The Dart side (lib/online/) talks to these through dart:js_interop:
-//   swOnlineHost(onOpen, onMessage, onClose) -> Promise<string> offer sdp
+//   swOnlineHost(peerId, onOpen, onMessage, onClose) -> Promise<string> offer sdp
 //   swOnlineJoin(offerSdp, onOpen, onMessage, onClose) -> Promise<string> answer sdp
-//   swOnlineAccept(answerSdp) -> Promise<void>
-//   swOnlineSend(text), swOnlineClose()
+//   swOnlineAccept(peerId, answerSdp) -> Promise<void>
+//   swOnlineSend(peerId, text)
+//   swOnlineClosePeer(peerId), swOnlineClose()
 (function () {
-  var pc = null;
-  var dc = null;
+  var peers = {};
+
+  // The guest's one connection goes to the host.
+  var HOST_ID = 'h';
 
   var ICE_SERVERS = [
     'stun:stun.l.google.com:19302',
@@ -22,34 +29,40 @@
   // ends with what is there.
   var GATHER_TIMEOUT_MS = 8000;
 
-  function wireChannel(onOpen, onMessage, onClose) {
-    dc.onopen = function () { onOpen(); };
-    dc.onmessage = function (event) { onMessage(String(event.data)); };
-    dc.onclose = function () { onClose(); };
+  function wireChannel(peer, onOpen, onMessage, onClose) {
+    peer.dc.onopen = function () { onOpen(); };
+    peer.dc.onmessage = function (event) { onMessage(String(event.data)); };
+    peer.dc.onclose = function () { onClose(); };
   }
 
-  function makePeer(onOpen, onMessage, onClose) {
-    pc = new RTCPeerConnection({ iceServers: [{ urls: ICE_SERVERS }] });
-    pc.ondatachannel = function (event) {
-      dc = event.channel;
-      wireChannel(onOpen, onMessage, onClose);
+  function makePeer(id, onOpen, onMessage, onClose) {
+    // A retry after a failed join reuses the id: the stale connection goes.
+    if (peers[id]) {
+      window.swOnlineClosePeer(id);
+    }
+    var peer = { pc: new RTCPeerConnection({ iceServers: [{ urls: ICE_SERVERS }] }), dc: null };
+    peers[id] = peer;
+    peer.pc.ondatachannel = function (event) {
+      peer.dc = event.channel;
+      wireChannel(peer, onOpen, onMessage, onClose);
     };
-    pc.onconnectionstatechange = function () {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+    peer.pc.onconnectionstatechange = function () {
+      if (peer.pc.connectionState === 'failed' || peer.pc.connectionState === 'closed') {
         onClose();
       }
     };
+    return peer;
   }
 
-  function waitForIceGathered() {
+  function waitForIceGathered(peer) {
     return new Promise(function (resolve) {
-      if (pc.iceGatheringState === 'complete') {
+      if (peer.pc.iceGatheringState === 'complete') {
         resolve();
         return;
       }
       var timer = setTimeout(resolve, GATHER_TIMEOUT_MS);
-      pc.addEventListener('icegatheringstatechange', function () {
-        if (pc.iceGatheringState === 'complete') {
+      peer.pc.addEventListener('icegatheringstatechange', function () {
+        if (peer.pc.iceGatheringState === 'complete') {
           clearTimeout(timer);
           resolve();
         }
@@ -57,43 +70,53 @@
     });
   }
 
-  window.swOnlineHost = function (onOpen, onMessage, onClose) {
-    makePeer(onOpen, onMessage, onClose);
-    dc = pc.createDataChannel('game');
-    wireChannel(onOpen, onMessage, onClose);
-    return pc.createOffer()
-      .then(function (offer) { return pc.setLocalDescription(offer); })
-      .then(waitForIceGathered)
-      .then(function () { return pc.localDescription.sdp; });
+  window.swOnlineHost = function (id, onOpen, onMessage, onClose) {
+    var peer = makePeer(id, onOpen, onMessage, onClose);
+    peer.dc = peer.pc.createDataChannel('game');
+    wireChannel(peer, onOpen, onMessage, onClose);
+    return peer.pc.createOffer()
+      .then(function (offer) { return peer.pc.setLocalDescription(offer); })
+      .then(function () { return waitForIceGathered(peer); })
+      .then(function () { return peer.pc.localDescription.sdp; });
   };
 
   window.swOnlineJoin = function (offerSdp, onOpen, onMessage, onClose) {
-    makePeer(onOpen, onMessage, onClose);
-    return pc.setRemoteDescription({ type: 'offer', sdp: offerSdp })
-      .then(function () { return pc.createAnswer(); })
-      .then(function (answer) { return pc.setLocalDescription(answer); })
-      .then(waitForIceGathered)
-      .then(function () { return pc.localDescription.sdp; });
+    var peer = makePeer(HOST_ID, onOpen, onMessage, onClose);
+    return peer.pc.setRemoteDescription({ type: 'offer', sdp: offerSdp })
+      .then(function () { return peer.pc.createAnswer(); })
+      .then(function (answer) { return peer.pc.setLocalDescription(answer); })
+      .then(function () { return waitForIceGathered(peer); })
+      .then(function () { return peer.pc.localDescription.sdp; });
   };
 
-  window.swOnlineAccept = function (answerSdp) {
-    return pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+  window.swOnlineAccept = function (id, answerSdp) {
+    var peer = peers[id];
+    return peer
+      ? peer.pc.setRemoteDescription({ type: 'answer', sdp: answerSdp })
+      : Promise.reject(new Error('no invite for ' + id));
   };
 
-  window.swOnlineSend = function (text) {
-    if (dc && dc.readyState === 'open') {
-      dc.send(text);
+  window.swOnlineSend = function (id, text) {
+    var peer = peers[id];
+    if (peer && peer.dc && peer.dc.readyState === 'open') {
+      peer.dc.send(text);
+    }
+  };
+
+  window.swOnlineClosePeer = function (id) {
+    var peer = peers[id];
+    if (peer) {
+      delete peers[id];
+      if (peer.dc) {
+        peer.dc.close();
+      }
+      peer.pc.close();
     }
   };
 
   window.swOnlineClose = function () {
-    if (dc) {
-      dc.close();
-      dc = null;
-    }
-    if (pc) {
-      pc.close();
-      pc = null;
+    for (var id in peers) {
+      window.swOnlineClosePeer(id);
     }
   };
 })();

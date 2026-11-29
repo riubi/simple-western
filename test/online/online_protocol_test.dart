@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
+import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_code.dart';
 import 'package:simple_western/online/online_message.dart';
 
@@ -7,14 +9,8 @@ void main() {
   group('OnlineCode', () {
     const sdp = 'v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\na=candidate:1 1 udp';
 
-    test('a code makes the round trip, with the seed when given', () {
-      final withSeed = OnlineCode.decode(OnlineCode.encode(sdp, seed: 42));
-      expect(withSeed.sdp, sdp);
-      expect(withSeed.seed, 42);
-
-      final withoutSeed = OnlineCode.decode(OnlineCode.encode(sdp));
-      expect(withoutSeed.sdp, sdp);
-      expect(withoutSeed.seed, isNull);
+    test('a code makes the round trip', () {
+      expect(OnlineCode.decode(OnlineCode.encode(sdp)), sdp);
     });
 
     test('rejects anything that is not a game code', () {
@@ -27,31 +23,88 @@ void main() {
   group('OnlineMessage', () {
     test('states make the round trip, whatever order they come in', () {
       final decoded = OnlineMessage.decode(OnlineMessage.encodeStates(
-          {ObjectState.right, ObjectState.up, ObjectState.shoot}));
+          2, {ObjectState.right, ObjectState.up, ObjectState.shoot}));
       expect(decoded, isA<StatesMessage>());
-      expect((decoded as StatesMessage).states,
+      expect((decoded as StatesMessage).player, 2);
+      expect(decoded.states,
           {ObjectState.up, ObjectState.right, ObjectState.shoot});
     });
 
     test('the same states encode to the same message', () {
       expect(
-        OnlineMessage.encodeStates({ObjectState.right, ObjectState.up}),
-        OnlineMessage.encodeStates({ObjectState.up, ObjectState.right}),
+        OnlineMessage.encodeStates(1, {ObjectState.right, ObjectState.up}),
+        OnlineMessage.encodeStates(1, {ObjectState.up, ObjectState.right}),
       );
     });
 
     test('a position makes the round trip, rounded to a pixel tenth', () {
       final decoded =
-          OnlineMessage.decode(OnlineMessage.encodePosition(12.34, 56.78));
+          OnlineMessage.decode(OnlineMessage.encodePosition(3, 12.34, 56.78));
       expect(decoded, isA<PositionMessage>());
-      expect((decoded as PositionMessage).x, 12.3);
+      expect((decoded as PositionMessage).player, 3);
+      expect(decoded.x, 12.3);
       expect(decoded.y, 56.8);
     });
 
     test('hit points make the round trip', () {
-      final decoded = OnlineMessage.decode(OnlineMessage.encodeHp(4));
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeHp(1, 4));
       expect(decoded, isA<HpMessage>());
-      expect((decoded as HpMessage).hp, 4);
+      expect((decoded as HpMessage).player, 1);
+      expect(decoded.hp, 4);
+    });
+
+    test('a hello makes the round trip', () {
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeHello(2));
+      expect(decoded, isA<HelloMessage>());
+      expect((decoded as HelloMessage).peerId, 2);
+    });
+
+    test('a roster makes the round trip', () {
+      const roster = [
+        RosterEntry(
+            id: 0,
+            fighter: Fighter.drifter,
+            team: 0,
+            driver: MatchSetup.hostDriver),
+        RosterEntry(
+            id: 1,
+            fighter: Fighter.outlaw,
+            team: 1,
+            driver: MatchSetup.botDriver),
+        RosterEntry(id: 2, fighter: Fighter.sheriff, team: 1, driver: '1'),
+      ];
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeRoster(roster));
+      expect(decoded, isA<RosterMessage>());
+      final read = (decoded as RosterMessage).roster;
+      expect(read.length, 3);
+      expect(read[2].id, 2);
+      expect(read[2].fighter, Fighter.sheriff);
+      expect(read[2].team, 1);
+      expect(read[2].driver, '1');
+    });
+
+    test('a start makes the round trip, with the setup inside', () {
+      const setup = MatchSetup(seed: 42, roster: [
+        RosterEntry(
+            id: 0,
+            fighter: Fighter.drifter,
+            team: 0,
+            driver: MatchSetup.hostDriver),
+        RosterEntry(id: 1, fighter: Fighter.bandit, team: 1, driver: '2'),
+      ]);
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeStart(setup));
+      expect(decoded, isA<StartMessage>());
+      final read = (decoded as StartMessage).setup;
+      expect(read.seed, 42);
+      expect(read.roster.length, 2);
+      expect(read.roster[1].fighter, Fighter.bandit);
+      expect(read.roster[1].driver, '2');
+    });
+
+    test('a rematch makes the round trip', () {
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeRematch(777));
+      expect(decoded, isA<RematchMessage>());
+      expect((decoded as RematchMessage).seed, 777);
     });
 
     test('broken and unknown messages are ignored', () {
@@ -59,7 +112,74 @@ void main() {
       expect(OnlineMessage.decode('not json'), isNull);
       expect(OnlineMessage.decode('{"t":"mystery"}'), isNull);
       expect(OnlineMessage.decode('{"t":"p","x":"left"}'), isNull);
-      expect(OnlineMessage.decode('{"t":"h","v":"four"}'), isNull);
+      expect(OnlineMessage.decode('{"t":"p","i":0,"x":1}'), isNull);
+      expect(OnlineMessage.decode('{"t":"h","i":1,"v":"four"}'), isNull);
+      expect(OnlineMessage.decode('{"t":"s","v":["up"]}'), isNull);
+    });
+  });
+
+  group('MatchSetup', () {
+    const oneEach = MatchSetup(seed: 1, roster: [
+      RosterEntry(
+          id: 0,
+          fighter: Fighter.drifter,
+          team: 0,
+          driver: MatchSetup.hostDriver),
+      RosterEntry(
+          id: 1,
+          fighter: Fighter.outlaw,
+          team: 1,
+          driver: MatchSetup.botDriver),
+    ]);
+
+    test('a setup makes the round trip', () {
+      final read = MatchSetup.fromJson(oneEach.toJson());
+      expect(read.seed, 1);
+      expect(read.roster.length, 2);
+      expect(read.roster[0].fighter, Fighter.drifter);
+      expect(read.roster[1].driver, MatchSetup.botDriver);
+    });
+
+    test('added fighters go to the smaller team and get fresh looks', () {
+      final grown = oneEach.added(MatchSetup.botDriver);
+      expect(grown.roster.length, 3);
+      // On a tie the right team gets the new fighter.
+      expect(grown.roster.last.team, 1);
+      expect(grown.roster.last.fighter, isNot(Fighter.drifter));
+      expect(grown.roster.last.fighter, isNot(Fighter.outlaw));
+
+      final bigger = grown.added(MatchSetup.botDriver);
+      expect(bigger.roster.last.team, 0);
+    });
+
+    test('a full setup adds nobody', () {
+      var setup = oneEach;
+      for (var i = 0; i < 10; i++) {
+        setup = setup.added(MatchSetup.botDriver);
+      }
+      expect(setup.roster.length, MatchSetup.maxPerTeam * 2);
+      expect(setup.fightersIn(0), MatchSetup.maxPerTeam);
+      expect(setup.fightersIn(1), MatchSetup.maxPerTeam);
+      expect(setup.isFull, isTrue);
+    });
+
+    test('canStart needs a fighter in each team', () {
+      expect(oneEach.canStart, isTrue);
+      expect(oneEach.removed(1).canStart, isFalse);
+    });
+
+    test('cycling a fighter wraps around', () {
+      var setup = oneEach;
+      for (var i = 0; i < Fighter.values.length; i++) {
+        setup = setup.cycledFighter(0);
+      }
+      expect(setup.roster.first.fighter, Fighter.drifter);
+    });
+
+    test('a rematch keeps the roster and takes a fresh seed', () {
+      final next = oneEach.withSeed(99);
+      expect(next.seed, 99);
+      expect(next.roster, oneEach.roster);
     });
   });
 }

@@ -1,0 +1,6 @@
+import 'host_transport.dart';
+
+/// Online play needs a browser's WebRTC; everywhere else the menu doesn't
+/// offer it, so this is never constructed there.
+HostTransport createHostTransport() =>
+    throw UnsupportedError('Online games run in a browser');

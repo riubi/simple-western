@@ -4,11 +4,10 @@ import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/online/online_message.dart';
-import 'package:simple_western/online/peer_transport.dart';
 
-/// Reports the local player to the other end: its held states whenever they
-/// change, its hit points whenever they do, and its position a dozen times
-/// a second to correct drift.
+/// Reports a player this device drives to the others: its held states
+/// whenever they change, its hit points whenever they do, and its position
+/// a dozen times a second to correct drift.
 class NetReporter extends Component {
   /// Positions per second. The channel is local-network fast; the limit
   /// only spares the messages, not the smoothness, as the far side simulates
@@ -16,12 +15,17 @@ class NetReporter extends Component {
   static const _positionPeriod = 1 / 15;
 
   final Player _player;
-  final PeerTransport _transport;
+
+  /// The player's roster id: the messages tag their player with it.
+  final int _playerId;
+
+  /// How an encoded message reaches the others: the session's send.
+  final void Function(String encoded) _send;
 
   String _lastStates = '';
   double _sincePosition = _positionPeriod;
 
-  NetReporter(this._player, this._transport);
+  NetReporter(this._player, this._playerId, this._send);
 
   @override
   void onMount() {
@@ -36,27 +40,27 @@ class NetReporter extends Component {
   }
 
   /// The owner alone counts the player's hits; it reports what they left.
-  void _reportHp(int hp) => _transport.send(OnlineMessage.encodeHp(hp));
+  void _reportHp(int hp) => _send(OnlineMessage.encodeHp(_playerId, hp));
 
   @override
   void update(double dt) {
-    final states = OnlineMessage.encodeStates(_player.currentStates);
+    final states = OnlineMessage.encodeStates(_playerId, _player.currentStates);
     if (states != _lastStates) {
       _lastStates = states;
-      _transport.send(states);
+      _send(states);
     }
 
     _sincePosition += dt;
     if (_sincePosition >= _positionPeriod) {
       _sincePosition = 0;
-      _transport.send(
-          OnlineMessage.encodePosition(_player.position.x, _player.position.y));
+      _send(OnlineMessage.encodePosition(
+          _playerId, _player.position.x, _player.position.y));
     }
   }
 }
 
-/// Drives the other player's figure from its messages: it holds the states
-/// they hold, and its place slides to where they say they are.
+/// Drives a player of another device from its messages: it holds the states
+/// they hold, and its place slides to where they say it is.
 class NetDriver extends Component {
   /// Further off than this the figure snaps, closer it slides over: small
   /// drift shouldn't teleport anyone.
@@ -86,6 +90,7 @@ class NetDriver extends Component {
         _knownPosition = Vector2(x, y);
       case HpMessage(:final hp):
         _player.syncHp(hp);
+      default:
     }
   }
 
