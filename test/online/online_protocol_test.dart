@@ -48,11 +48,18 @@ void main() {
       expect(decoded.y, 56.8);
     });
 
+    test('hit points make the round trip', () {
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeHp(4));
+      expect(decoded, isA<HpMessage>());
+      expect((decoded as HpMessage).hp, 4);
+    });
+
     test('broken and unknown messages are ignored', () {
       expect(OnlineMessage.decode(''), isNull);
       expect(OnlineMessage.decode('not json'), isNull);
       expect(OnlineMessage.decode('{"t":"mystery"}'), isNull);
       expect(OnlineMessage.decode('{"t":"p","x":"left"}'), isNull);
+      expect(OnlineMessage.decode('{"t":"h","v":"four"}'), isNull);
     });
   });
 }

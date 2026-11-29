@@ -129,10 +129,10 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     final hostPlayer = asHost
         ? Player.createFirst()
         : Player(KeyBindingSet.none(), PlayerAnimationSet.of(Fighter.drifter),
-            label: '1');
+            label: '1', isRemote: true);
     final guestPlayer = asHost
         ? Player(KeyBindingSet.none(), PlayerAnimationSet.of(Fighter.outlaw),
-            label: '2')
+            label: '2', isRemote: true)
         : Player.createSecond();
     final leftTeam = {hostPlayer};
     final rightTeam = {guestPlayer};

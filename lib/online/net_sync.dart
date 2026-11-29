@@ -7,7 +7,8 @@ import 'package:simple_western/online/online_message.dart';
 import 'package:simple_western/online/peer_transport.dart';
 
 /// Reports the local player to the other end: its held states whenever they
-/// change, and its position a dozen times a second to correct drift.
+/// change, its hit points whenever they do, and its position a dozen times
+/// a second to correct drift.
 class NetReporter extends Component {
   /// Positions per second. The channel is local-network fast; the limit
   /// only spares the messages, not the smoothness, as the far side simulates
@@ -21,6 +22,21 @@ class NetReporter extends Component {
   double _sincePosition = _positionPeriod;
 
   NetReporter(this._player, this._transport);
+
+  @override
+  void onMount() {
+    _player.addDamageListener(_reportHp);
+    super.onMount();
+  }
+
+  @override
+  void onRemove() {
+    _player.removeDamageListener(_reportHp);
+    super.onRemove();
+  }
+
+  /// The owner alone counts the player's hits; it reports what they left.
+  void _reportHp(int hp) => _transport.send(OnlineMessage.encodeHp(hp));
 
   @override
   void update(double dt) {
@@ -61,13 +77,15 @@ class NetDriver extends Component {
         // A death on the owner's screen is authoritative: the bullet paths
         // may have diverged just enough to miss here.
         if (states.contains(ObjectState.dead) && !_player.eliminated) {
-          _player.damage(_player.hp);
+          _player.syncHp(0);
         }
         _player.currentStates
           ..clear()
           ..addAll(states);
       case PositionMessage(:final x, :final y):
         _knownPosition = Vector2(x, y);
+      case HpMessage(:final hp):
+        _player.syncHp(hp);
     }
   }
 

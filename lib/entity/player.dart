@@ -86,8 +86,12 @@ class Player extends PositionComponent
   final Gun gun = Gun();
   final String label;
 
+  /// Whether another device drives this player in an online duel. Its hits
+  /// count only there; its owner reports its hit points.
+  final bool isRemote;
+
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
-      {this.label = ''})
+      {this.label = '', this.isRemote = false})
       : super(size: standingSize) {
     initControl(_xSpeed, _ySpeed, keySet, () => animation.isBlocked);
 
