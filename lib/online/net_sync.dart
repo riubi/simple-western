@@ -23,6 +23,8 @@ class NetReporter extends Component {
   @override
   void onMount() {
     _player.addDamageListener(_reportHp);
+    // The survival's breather heals: the other screens' bars go back up too.
+    _player.addHealListener(_reportHp);
     _player.onShot = _reportShot;
     super.onMount();
   }
@@ -30,6 +32,7 @@ class NetReporter extends Component {
   @override
   void onRemove() {
     _player.removeDamageListener(_reportHp);
+    _player.removeHealListener(_reportHp);
     _player.onShot = null;
     super.onRemove();
   }

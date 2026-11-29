@@ -71,7 +71,7 @@ void main() {
     });
 
     test('a roster makes the round trip', () {
-      const roster = [
+      const setup = MatchSetup(seed: 0, roster: [
         RosterEntry(
             id: 0,
             fighter: Fighter.drifter,
@@ -83,30 +83,32 @@ void main() {
             team: 1,
             driver: MatchSetup.botDriver),
         RosterEntry(id: 2, fighter: Fighter.sheriff, team: 1, driver: '1'),
-      ];
-      final decoded = OnlineMessage.decode(OnlineMessage.encodeRoster(roster));
+      ]);
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeRoster(setup));
       expect(decoded, isA<RosterMessage>());
-      final read = (decoded as RosterMessage).roster;
-      expect(read.length, 3);
-      expect(read[2].id, 2);
-      expect(read[2].fighter, Fighter.sheriff);
-      expect(read[2].team, 1);
-      expect(read[2].driver, '1');
+      final read = (decoded as RosterMessage).setup;
+      expect(read.survival, isFalse);
+      expect(read.roster.length, 3);
+      expect(read.roster[2].id, 2);
+      expect(read.roster[2].fighter, Fighter.sheriff);
+      expect(read.roster[2].team, 1);
+      expect(read.roster[2].driver, '1');
     });
 
     test('a start makes the round trip, with the setup inside', () {
-      const setup = MatchSetup(seed: 42, roster: [
+      const setup = MatchSetup(seed: 42, survival: true, roster: [
         RosterEntry(
             id: 0,
             fighter: Fighter.drifter,
             team: 0,
             driver: MatchSetup.hostDriver),
-        RosterEntry(id: 1, fighter: Fighter.bandit, team: 1, driver: '2'),
+        RosterEntry(id: 1, fighter: Fighter.bandit, team: 0, driver: '2'),
       ]);
       final decoded = OnlineMessage.decode(OnlineMessage.encodeStart(setup));
       expect(decoded, isA<StartMessage>());
       final read = (decoded as StartMessage).setup;
       expect(read.seed, 42);
+      expect(read.survival, isTrue);
       expect(read.roster.length, 2);
       expect(read.roster[1].fighter, Fighter.bandit);
       expect(read.roster[1].driver, '2');
@@ -116,6 +118,25 @@ void main() {
       final decoded = OnlineMessage.decode(OnlineMessage.encodeRematch(777));
       expect(decoded, isA<RematchMessage>());
       expect((decoded as RematchMessage).seed, 777);
+    });
+
+    test('a spawn makes the round trip', () {
+      final decoded = OnlineMessage.decode(
+          OnlineMessage.encodeSpawn(1000, Fighter.ranger, 799.95, 123.45));
+      expect(decoded, isA<SpawnMessage>());
+      final spawn = decoded as SpawnMessage;
+      expect(spawn.id, 1000);
+      expect(spawn.fighter, Fighter.ranger);
+      expect(spawn.x, 800.0);
+      expect(spawn.y, 123.5);
+    });
+
+    test('a wave makes the round trip', () {
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeWave(3, 11));
+      expect(decoded, isA<WaveMessage>());
+      final wave = decoded as WaveMessage;
+      expect(wave.wave, 3);
+      expect(wave.kills, 11);
     });
 
     test('broken and unknown messages are ignored', () {
@@ -190,10 +211,19 @@ void main() {
       expect(setup.roster.first.fighter, Fighter.drifter);
     });
 
-    test('a rematch keeps the roster and takes a fresh seed', () {
-      final next = oneEach.withSeed(99);
+    test('a rematch keeps the roster and the mode, and takes a fresh seed', () {
+      const coop = MatchSetup(seed: 1, survival: true, roster: [
+        RosterEntry(
+            id: 0,
+            fighter: Fighter.drifter,
+            team: 0,
+            driver: MatchSetup.hostDriver),
+      ]);
+      final next = coop.withSeed(99);
       expect(next.seed, 99);
-      expect(next.roster, oneEach.roster);
+      expect(next.roster, coop.roster);
+      expect(next.survival, isTrue);
+      expect(oneEach.withSeed(2).survival, isFalse);
     });
   });
 }

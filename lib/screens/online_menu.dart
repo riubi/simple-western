@@ -134,7 +134,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
       _invitingId = null;
       _ownCode = null;
       _busy = false;
-      _setup = _setup.added('$id');
+      // A survival gathers everyone in one team.
+      _setup = _setup.added('$id', team: _setup.survival ? 0 : null);
       _peerEntries[id] = _setup.roster.last.id;
       _broadcastRoster();
     });
@@ -177,8 +178,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   void _moveTeam(int id) => _edit((setup) => setup.movedToOtherTeam(id));
 
-  void _broadcastRoster() =>
-      _session!.send(OnlineMessage.encodeRoster(_setup.roster));
+  void _broadcastRoster() => _session!.send(OnlineMessage.encodeRoster(_setup));
 
   void _start() {
     final setup = _setup.withSeed(Random().nextInt(1 << 31));
@@ -192,8 +192,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
     final session = OnlineSession.guest(transport);
     session.onMessage = (message) {
       switch (message) {
-        case RosterMessage(:final roster):
-          setState(() => _setup = MatchSetup(seed: 0, roster: roster));
+        case RosterMessage(:final setup):
+          setState(() => _setup = setup);
         case StartMessage(:final setup):
           _started = true;
           widget.onStart(session, setup);
@@ -251,11 +251,25 @@ class _OnlineMenuState extends State<OnlineMenu> {
           ),
           const SizedBox(height: 16),
           if (_step == _Step.hosting) ...[
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TapText('< ', onTap: _toggleMode),
+                GameText(_setup.survival ? 'SURVIVAL' : 'DUEL', isTitle: true),
+                TapText(' >', onTap: _toggleMode),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _modeDescription(),
+            const SizedBox(height: 16),
             RosterPanel(
               roster: _setup.roster,
               myDriver: MatchSetup.hostDriver,
-              onCycleFighter: (id) => _edit((setup) => setup.cycledFighter(id)),
-              onMoveTeam: _moveTeam,
+              teams: _setup.survival ? const [0] : const [0, 1],
+              onCycleFighter: _setup.survival
+                  ? null
+                  : (id) => _edit((setup) => setup.cycledFighter(id)),
+              onMoveTeam: _setup.survival ? null : _moveTeam,
               onRemove: _remove,
               // The host stays in its own game.
               canRemove: (entry) => entry.driver != MatchSetup.hostDriver,
@@ -263,9 +277,14 @@ class _OnlineMenuState extends State<OnlineMenu> {
             const SizedBox(height: 16),
           ],
           if (_step == _Step.joined) ...[
+            GameText(_setup.survival ? 'SURVIVAL' : 'DUEL', isTitle: true),
+            const SizedBox(height: 8),
+            _modeDescription(),
+            const SizedBox(height: 16),
             RosterPanel(
               roster: _setup.roster,
               myDriver: _session?.myDriver ?? '',
+              teams: _setup.survival ? const [0] : const [0, 1],
             ),
             const SizedBox(height: 16),
           ],
@@ -321,10 +340,42 @@ class _OnlineMenuState extends State<OnlineMenu> {
               _ownCode != null &&
               !_busy)
             'CONNECT': _acceptAnswer,
-          if (_step == _Step.hosting && !_setup.isFull) 'ADD BOT': _addBot,
-          if (_step == _Step.hosting && _setup.canStart) 'START': _start,
+          if (_step == _Step.hosting && !_setup.survival && !_setup.isFull)
+            'ADD BOT': _addBot,
+          if (_step == _Step.hosting && _canStart) 'START': _start,
           'BACK': widget.onBack,
         },
+      );
+
+  bool get _canStart =>
+      _setup.survival ? _setup.roster.isNotEmpty : _setup.canStart;
+
+  /// Duel and back: a survival gathers the people in one team, without the
+  /// bots; a duel without a right team gets one bot to shoot at.
+  void _toggleMode() => _edit((setup) {
+        if (!setup.survival) {
+          return MatchSetup(
+            seed: setup.seed,
+            survival: true,
+            roster: [
+              for (final entry in setup.roster)
+                if (entry.driver != MatchSetup.botDriver)
+                  entry.copyWith(team: 0),
+            ],
+          );
+        }
+        final next = MatchSetup(seed: setup.seed, roster: setup.roster);
+        return next.fightersIn(1) == 0
+            ? next.added(MatchSetup.botDriver)
+            : next;
+      });
+
+  Widget _modeDescription() => GameText(
+        _setup.survival
+            ? 'Bandits come in waves,\nharder every time.'
+            : 'Last team standing wins.',
+        fontSize: 14,
+        align: TextAlign.center,
       );
 
   void _addBot() => _edit((setup) => setup.added(MatchSetup.botDriver));

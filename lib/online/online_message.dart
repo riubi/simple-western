@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:simple_western/behavioral/object_state.dart';
+import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/online/match_setup.dart';
 
 /// The messages online players trade over the data channels. All of them go
@@ -15,6 +16,8 @@ sealed class OnlineMessage {
   static const _roster = 'ro';
   static const _start = 'go';
   static const _rematch = 're';
+  static const _spawn = 'sp';
+  static const _wave = 'wv';
 
   /// States are sorted, so the same ones encode to the same bytes.
   static String encodeSnapshot(
@@ -48,16 +51,31 @@ sealed class OnlineMessage {
   static String encodeHello(int peerId) =>
       jsonEncode({_type: _hello, 'v': peerId});
 
-  static String encodeRoster(List<RosterEntry> roster) => jsonEncode({
-        _type: _roster,
-        'v': [for (final entry in roster) entry.toJson()],
-      });
+  /// The lobby setup, mode included: the host re-shares it on every edit.
+  static String encodeRoster(MatchSetup setup) =>
+      jsonEncode({_type: _roster, ...setup.toJson()});
 
   static String encodeStart(MatchSetup setup) =>
       jsonEncode({_type: _start, ...setup.toJson()});
 
   static String encodeRematch(int seed) =>
       jsonEncode({_type: _rematch, 'v': seed});
+
+  /// The host brings a survival bandit in: [id] is its tag in the gameplay
+  /// messages, past the roster ids.
+  static String encodeSpawn(int id, Fighter fighter, double x, double y) =>
+      jsonEncode({
+        _type: _spawn,
+        'i': id,
+        'f': fighter.name,
+        'x': (x * 10).round() / 10,
+        'y': (y * 10).round() / 10,
+      });
+
+  /// The survival score: the wave being fought or announced, and the bandits
+  /// down. A wave past the guest's own means a new one was announced.
+  static String encodeWave(int wave, int kills) =>
+      jsonEncode({_type: _wave, 'w': wave, 'k': kills});
 
   /// Unknown or broken messages decode to null and are ignored: a peer that
   /// fell behind a version shouldn't break the match.
@@ -103,10 +121,8 @@ sealed class OnlineMessage {
         if (peerId is! int) return null;
         return HelloMessage(peerId);
       case _roster:
-        final entries = decoded['v'];
-        if (entries is! List) return null;
         try {
-          return RosterMessage(_readRoster(entries));
+          return RosterMessage(MatchSetup.fromJson(decoded));
         } on Object {
           return null;
         }
@@ -120,14 +136,24 @@ sealed class OnlineMessage {
         final seed = decoded['v'];
         if (seed is! int) return null;
         return RematchMessage(seed);
+      case _spawn:
+        final (id, fighterName, x, y) =
+            (decoded['i'], decoded['f'], decoded['x'], decoded['y']);
+        if (id is! int || fighterName is! String || x is! num || y is! num) {
+          return null;
+        }
+        final fighter = Fighter.values
+            .where((fighter) => fighter.name == fighterName)
+            .firstOrNull;
+        if (fighter == null) return null;
+        return SpawnMessage(id, fighter, x.toDouble(), y.toDouble());
+      case _wave:
+        final (wave, kills) = (decoded['w'], decoded['k']);
+        if (wave is! int || kills is! int) return null;
+        return WaveMessage(wave, kills);
     }
     return null;
   }
-
-  static List<RosterEntry> _readRoster(List<dynamic> entries) => [
-        for (final entry in entries)
-          if (entry is Map) RosterEntry.fromJson(entry.cast<String, dynamic>()),
-      ];
 }
 
 final class SnapshotMessage extends OnlineMessage {
@@ -160,8 +186,8 @@ final class HelloMessage extends OnlineMessage {
 }
 
 final class RosterMessage extends OnlineMessage {
-  final List<RosterEntry> roster;
-  RosterMessage(this.roster);
+  final MatchSetup setup;
+  RosterMessage(this.setup);
 }
 
 final class StartMessage extends OnlineMessage {
@@ -172,4 +198,20 @@ final class StartMessage extends OnlineMessage {
 final class RematchMessage extends OnlineMessage {
   final int seed;
   RematchMessage(this.seed);
+}
+
+final class SpawnMessage extends OnlineMessage {
+  /// The bandit's tag in the gameplay messages, past the roster ids.
+  final int id;
+  final Fighter fighter;
+  final double x;
+  final double y;
+  SpawnMessage(this.id, this.fighter, this.x, this.y);
+}
+
+final class WaveMessage extends OnlineMessage {
+  /// The wave being fought or announced.
+  final int wave;
+  final int kills;
+  WaveMessage(this.wave, this.kills);
 }
