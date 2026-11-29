@@ -1,22 +1,15 @@
 import 'dart:convert';
 
-/// The codes the two players swap by hand to connect: the session
-/// description (with the ICE candidates gathered into it), and in the
-/// host's offer the seed both sides build the arena from, so they see the
-/// same map, plants and decals.
+/// The codes the players swap by hand to connect: a session description
+/// with the ICE candidates gathered into it. The host makes one per guest;
+/// the setup and the arena seed travel later, in the start message.
 class OnlineCode {
-  /// The host's offer carries the arena seed; the guest's answer doesn't
-  /// need one.
-  static String encode(String sdp, {int? seed}) =>
-      base64Url.encode(utf8.encode(jsonEncode({
-        'v': 1,
-        'sdp': sdp,
-        if (seed != null) 'seed': seed,
-      })));
+  static String encode(String sdp) =>
+      base64Url.encode(utf8.encode(jsonEncode({'v': 1, 'sdp': sdp})));
 
   /// Reads a code back. Throws [FormatException] on anything that is not
   /// a code this game made.
-  static ({String sdp, int? seed}) decode(String code) {
+  static String decode(String code) {
     try {
       final decoded = jsonDecode(utf8.decode(base64Url.decode(code.trim())));
       if (decoded is! Map<String, dynamic>) {
@@ -26,8 +19,7 @@ class OnlineCode {
       if (sdp is! String || !sdp.startsWith('v=0')) {
         throw const FormatException('no session description in the code');
       }
-      final seed = decoded['seed'];
-      return (sdp: sdp, seed: seed is int ? seed : null);
+      return sdp;
     } on FormatException {
       rethrow;
     } catch (_) {

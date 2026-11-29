@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/config/game_mode.dart';
-import 'package:simple_western/online/peer_transport.dart';
+import 'package:simple_western/online/match_setup.dart';
+import 'package:simple_western/online/online_session.dart';
+import 'package:simple_western/screens/custom_menu.dart';
 import 'package:simple_western/screens/guide_screen.dart';
 import 'package:simple_western/screens/online_menu.dart';
 import 'package:simple_western/screens/splash_screen.dart';
@@ -16,7 +18,8 @@ import 'package:simple_western/screens/widgets/game_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Shows the Flutter overlays (intro, lobby, pause, game over, options,
-/// credits, guide, online lobby) and pauses the game while they are open.
+/// credits, guide, custom and online lobbies) and pauses the game while
+/// they are open.
 class Menu extends Component with HasGameReference, KeyboardHandler {
   static const _intro = 'IntroScreen';
   static const _lobby = 'LobbyMenu';
@@ -25,7 +28,8 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   static const _options = 'Options';
   static const _credits = 'Credits';
   static const _guide = 'GuideScreen';
-  static const _online = 'OnlineDuel';
+  static const _custom = 'CustomGame';
+  static const _online = 'OnlineGame';
 
   static const _logoAsset = 'assets/images/ui/logo.png';
   static const _creditsAsset = 'assets/images/ui/credits.gif';
@@ -48,15 +52,27 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   final bool _isTouchDevice;
   final void Function(GameMode mode) _onStart;
   final void Function() _onStop;
-  final void Function(PeerTransport transport,
-      {required bool asHost, required int seed}) _onStartOnline;
+  final void Function(MatchSetup setup) _onStartCustom;
+  final void Function(OnlineSession session, MatchSetup setup) _onStartOnline;
 
   bool _guideSeen = false;
   bool _canPause = false;
 
   /// Whether the pause menu stops the game. An online match can't pause:
-  /// the other player plays on.
+  /// the other players play on.
   bool pauseStopsEngine = true;
+
+  /// Restarts the finished game as it was. Set by the app for every game
+  /// but an online guest's, where the host restarts the rounds.
+  void Function()? rematch;
+
+  /// Whether the finished game is an online one this device doesn't host:
+  /// the game over menu waits for the host instead of offering a rematch.
+  bool waitingForHost = false;
+
+  /// Whether the running game is an online one: its menus don't offer the
+  /// offline modes, which would quietly drop the session.
+  bool inOnlineGame = false;
 
   /// Whether two people play rather than one: the lobby lists the modes for
   /// as many. Touch devices have only modes for one.
@@ -68,14 +84,15 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     required bool isTouchDevice,
     required void Function(GameMode mode) onStart,
     required void Function() onStop,
-    required void Function(PeerTransport transport,
-            {required bool asHost, required int seed})
+    required void Function(MatchSetup setup) onStartCustom,
+    required void Function(OnlineSession session, MatchSetup setup)
         onStartOnline,
   })  : _modes = modes,
         _audio = audio,
         _isTouchDevice = isTouchDevice,
         _onStart = onStart,
         _onStop = onStop,
+        _onStartCustom = onStartCustom,
         _onStartOnline = onStartOnline;
 
   @override
@@ -88,6 +105,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
       _options: _buildOptions,
       _credits: _buildCredits,
       _guide: _buildGuide,
+      _custom: _buildCustom,
       _online: _buildOnline,
     };
 
@@ -120,7 +138,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     } else {
       // The game stops one frame later, so the last frame it draws, which
       // stays under the menu, has no score or other things shown only in
-      // play. An online match doesn't stop at all: the other player plays
+      // play. An online match doesn't stop at all: the other players play
       // on.
       game.overlays
         ..clear()
@@ -143,6 +161,13 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     _openOverlay(_gameOver);
   }
 
+  /// Closes whatever overlay is up and goes back to play: the app started
+  /// the next round, as the host's rematch does on every screen.
+  void resumeMatch() {
+    _canPause = true;
+    _closeOverlay();
+  }
+
   void _startGame(GameMode mode) {
     _canPause = true;
     _closeOverlay();
@@ -154,11 +179,27 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     }
   }
 
-  void _startOnline(PeerTransport transport,
-      {required bool asHost, required int seed}) {
+  void _startCustom(MatchSetup setup) {
     _canPause = true;
     _closeOverlay();
-    _onStartOnline(transport, asHost: asHost, seed: seed);
+    _onStartCustom(setup);
+  }
+
+  void _startOnline(OnlineSession session, MatchSetup setup) {
+    _canPause = true;
+    _closeOverlay();
+    _onStartOnline(session, setup);
+  }
+
+  void _rematch() {
+    final again = rematch;
+    if (again == null) {
+      return;
+    }
+
+    _canPause = true;
+    _closeOverlay();
+    again();
   }
 
   void _onIntroDismissed() {
@@ -204,8 +245,9 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         buttons: {
           ..._playersButton(),
           ..._modeButtons(),
-          // WebRTC runs in browsers only; native builds don't get the duel.
-          if (kIsWeb) 'ONLINE DUEL': () => _openOverlay(_online),
+          'CUSTOM GAME': () => _openOverlay(_custom),
+          // WebRTC runs in browsers only; native builds don't get the game.
+          if (kIsWeb) 'ONLINE GAME': () => _openOverlay(_online),
           'OPTIONS': () => _openOverlay(_options),
           'CREDITS': () => _openOverlay(_credits),
         },
@@ -214,7 +256,8 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   Widget _buildPause(BuildContext context, Game game) => GameMenu(
         title: 'PAUSED',
         buttons: {
-          ..._modeButtons(),
+          // The offline modes would quietly drop the online session.
+          if (!inOnlineGame) ..._modeButtons(),
           'Control Guide': () => _openOverlay(_guide),
           'TO LOBBY': openLobby,
         },
@@ -222,7 +265,15 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
 
   Widget _buildGameOver(BuildContext context, Game game) => GameMenu(
         title: 'Game Over',
-        buttons: {..._modeButtons(), 'TO LOBBY': openLobby},
+        content: [
+          if (waitingForHost)
+            const GameText('The host picks the next round.', fontSize: 14),
+        ],
+        buttons: {
+          if (rematch != null) 'REMATCH': _rematch,
+          if (!inOnlineGame) ..._modeButtons(),
+          'TO LOBBY': openLobby,
+        },
       );
 
   Widget _buildOptions(BuildContext context, Game game) => GameMenu(
@@ -256,6 +307,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   Widget _buildGuide(BuildContext context, Game game) => GuideScreen(
         onDismiss: _closeOverlay,
         isTouchDevice: _isTouchDevice,
+      );
+
+  Widget _buildCustom(BuildContext context, Game game) => CustomMenu(
+        isTouchDevice: _isTouchDevice,
+        onStart: _startCustom,
+        onBack: () => _openOverlay(_lobby),
       );
 
   Widget _buildOnline(BuildContext context, Game game) => OnlineMenu(
