@@ -12,6 +12,7 @@ import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/online/peer_transport.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
+import 'package:simple_western/screens/widgets/mode_switch.dart';
 import 'package:simple_western/screens/widgets/roster_panel.dart';
 
 enum _Step { pick, hosting, joining, joined }
@@ -127,6 +128,12 @@ class _OnlineMenuState extends State<OnlineMenu> {
     // The lobby may be gone already: a guest whose invite was still open
     // when the host started connects to a match it isn't in.
     if (!mounted || _started) {
+      return;
+    }
+
+    // The lobby filled up before this guest came in.
+    if (_setup.isFull) {
+      _hostTransport!.closePeer(id);
       return;
     }
 
@@ -251,16 +258,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
           ),
           const SizedBox(height: 16),
           if (_step == _Step.hosting) ...[
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TapText('< ', onTap: _toggleMode),
-                GameText(_setup.survival ? 'SURVIVAL' : 'DUEL', isTitle: true),
-                TapText(' >', onTap: _toggleMode),
-              ],
-            ),
-            const SizedBox(height: 8),
-            _modeDescription(),
+            ModeSwitch(survival: _setup.survival, onToggle: _toggleMode),
             const SizedBox(height: 16),
             RosterPanel(
               roster: _setup.roster,
@@ -277,9 +275,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
             const SizedBox(height: 16),
           ],
           if (_step == _Step.joined) ...[
-            GameText(_setup.survival ? 'SURVIVAL' : 'DUEL', isTitle: true),
-            const SizedBox(height: 8),
-            _modeDescription(),
+            ModeSwitch(survival: _setup.survival),
             const SizedBox(height: 16),
             RosterPanel(
               roster: _setup.roster,
@@ -331,9 +327,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
           if (_step == _Step.pick)
             'JOIN A GAME': () => setState(() => _step = _Step.joining),
           if (_step == _Step.joining) 'GET THE ANSWER CODE': _join,
-          if (_step == _Step.hosting &&
-              _invitingId == null &&
-              _setup.roster.length < MatchSetup.maxPerTeam * 2)
+          if (_step == _Step.hosting && _invitingId == null && !_setup.isFull)
             'INVITE A PLAYER': _invite,
           if (_step == _Step.hosting &&
               _invitingId != null &&
@@ -354,6 +348,14 @@ class _OnlineMenuState extends State<OnlineMenu> {
   /// bots; a duel without a right team gets one bot to shoot at.
   void _toggleMode() => _edit((setup) {
         if (!setup.survival) {
+          final humans = setup.roster
+              .where((entry) => entry.driver != MatchSetup.botDriver)
+              .length;
+          // The arena holds one team of maxPerTeam: more people would start
+          // past its floor.
+          if (humans > MatchSetup.maxPerTeam) {
+            return setup;
+          }
           return MatchSetup(
             seed: setup.seed,
             survival: true,
@@ -369,14 +371,6 @@ class _OnlineMenuState extends State<OnlineMenu> {
             ? next.added(MatchSetup.botDriver)
             : next;
       });
-
-  Widget _modeDescription() => GameText(
-        _setup.survival
-            ? 'Bandits come in waves,\nharder every time.'
-            : 'Last team standing wins.',
-        fontSize: 14,
-        align: TextAlign.center,
-      );
 
   void _addBot() => _edit((setup) => setup.added(MatchSetup.botDriver));
 }

@@ -198,6 +198,22 @@ void main() {
       expect(setup.isFull, isTrue);
     });
 
+    test('a survival fills up on its one team alone', () {
+      var setup = const MatchSetup(seed: 1, survival: true, roster: [
+        RosterEntry(
+            id: 0,
+            fighter: Fighter.drifter,
+            team: 0,
+            driver: MatchSetup.hostDriver),
+      ]);
+      expect(setup.isFull, isFalse);
+      for (var i = 0; i < 10; i++) {
+        setup = setup.added(MatchSetup.hostDriver, team: 0);
+      }
+      expect(setup.roster.length, MatchSetup.maxPerTeam);
+      expect(setup.isFull, isTrue);
+    });
+
     test('canStart needs a fighter in each team', () {
       expect(oneEach.canStart, isTrue);
       expect(oneEach.removed(1).canStart, isFalse);

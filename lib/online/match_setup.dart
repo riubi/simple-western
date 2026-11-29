@@ -72,7 +72,11 @@ class MatchSetup {
   /// The team with fewer fighters; the right one on a tie.
   int get smallerTeam => fightersIn(1) <= fightersIn(0) ? 1 : 0;
 
-  bool get isFull => fightersIn(0) >= maxPerTeam && fightersIn(1) >= maxPerTeam;
+  /// Whether no more fighters fit: the arena holds [maxPerTeam] rows, so a
+  /// survival's one team fills it alone.
+  bool get isFull => survival
+      ? roster.length >= maxPerTeam
+      : fightersIn(0) >= maxPerTeam && fightersIn(1) >= maxPerTeam;
 
   bool get canStart => fightersIn(0) > 0 && fightersIn(1) > 0;
 

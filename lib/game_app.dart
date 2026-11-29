@@ -244,13 +244,14 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     }
 
     for (final entry in botEntries) {
+      final team = setup.survival ? 0 : entry.team;
       final bot = Bot(PlayerAnimationSet.of(entry.fighter),
-          targets: entry.team == 0 ? rightTeam : leftTeam);
+          targets: team == 0 ? rightTeam : leftTeam);
       // Offline there is no one to report the bot to.
       if (session != null) {
         bot.add(NetReporter(bot, entry.id, session.send));
       }
-      (entry.team == 0 ? leftTeam : rightTeam).add(bot);
+      (team == 0 ? leftTeam : rightTeam).add(bot);
     }
 
     final survival = setup.survival
