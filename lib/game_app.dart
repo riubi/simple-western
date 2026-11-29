@@ -39,6 +39,11 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   MatchSetup? _onlineSetup;
   final Map<int, NetDriver> _drivers = {};
 
+  /// The running match's teams and waves, kept for the game over screen.
+  Set<Player> _leftTeam = {};
+  Set<Player> _rightTeam = {};
+  Survival? _survival;
+
   GameApp({bool? isTouchDevice})
       : isTouchDevice = isTouchDevice ?? Platforms.isTouchDevice();
 
@@ -46,16 +51,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   /// the lobby.
   bool get isPauseMenuOpen => _menu.isPauseOpen;
 
-  /// Two people can't share a phone screen, so touch devices get solo modes.
-  List<GameMode> get availableModes => [
-        for (final mode in GameMode.values)
-          if (!isTouchDevice || !mode.needsTwoPlayers) mode,
-      ];
-
   @override
   Future<void> onLoad() async {
     _menu = Menu(
-      modes: availableModes,
       audio: audio,
       isTouchDevice: isTouchDevice,
       onStart: startMatch,
@@ -91,6 +89,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         break;
     }
     final survival = mode.isSurvival ? Survival(leftTeam) : null;
+    _leftTeam = leftTeam;
+    _rightTeam = rightTeam;
+    _survival = survival;
 
     final match = Match(
       leftTeam,
@@ -180,11 +181,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
           if (setup != null) {
             _restartOnlineRound(setup.withSeed(seed));
           }
-        case SnapshotMessage(:final player):
-          _drivers[player]?.apply(message);
-        case ShootMessage(:final player):
-          _drivers[player]?.apply(message);
-        case HpMessage(:final player):
+        case SnapshotMessage(:final player) ||
+              ShootMessage(:final player) ||
+              HpMessage(:final player):
           _drivers[player]?.apply(message);
         default:
       }
@@ -257,6 +256,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       sideReserve: isTouchDevice ? TouchControls.sideReserve : 0,
       random: Random(setup.seed),
     );
+    _leftTeam = leftTeam;
+    _rightTeam = rightTeam;
+    _survival = null;
     _match = match;
     add(match);
 
@@ -289,6 +291,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     _match = null;
     _touchControls = null;
     _drivers.clear();
+    _leftTeam = {};
+    _rightTeam = {};
+    _survival = null;
   }
 
   static KeyBindingSet _keySetFor(int localHuman) =>
@@ -298,7 +303,40 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
   void _onMatchFinished() {
     audio.playMusic(Music.lobby);
-    _menu.openEndGameMenu();
+    _menu.openEndGameMenu(title: _resultTitle(), subtitle: _resultSubtitle());
+  }
+
+  /// How the finished game went for the people on this device.
+  String _resultTitle() {
+    if (_survival != null) {
+      // The waves never run out; falling is the only way it ends.
+      return 'GAME OVER';
+    }
+
+    final leftFallen = _leftTeam.every((player) => player.eliminated);
+    final rightFallen = _rightTeam.every((player) => player.eliminated);
+    final localTeams = <int>{
+      for (final (team, player) in [
+        ..._leftTeam.map((player) => (0, player)),
+        ..._rightTeam.map((player) => (1, player)),
+      ])
+        if (!player.isRemote && player is! Bot) team,
+    };
+
+    // People on this device on both sides: name the side, not the outcome.
+    if (localTeams.length != 1) {
+      return leftFallen ? 'RIGHT TEAM WINS' : 'LEFT TEAM WINS';
+    }
+    final localFallen = localTeams.first == 0 ? leftFallen : rightFallen;
+    return localFallen ? 'DEFEAT' : 'VICTORY';
+  }
+
+  String? _resultSubtitle() {
+    final survival = _survival;
+    if (survival == null) {
+      return null;
+    }
+    return 'WAVE ${survival.wave} · ${survival.kills} DOWN';
   }
 
   Bot _createBot(Fighter fighter, {required Set<Player> targets}) =>

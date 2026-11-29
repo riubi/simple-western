@@ -7,28 +7,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/config/game_mode.dart';
+import 'package:simple_western/game_app.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_session.dart';
-import 'package:simple_western/screens/custom_menu.dart';
 import 'package:simple_western/screens/guide_screen.dart';
 import 'package:simple_western/screens/online_menu.dart';
+import 'package:simple_western/screens/play_menu.dart';
 import 'package:simple_western/screens/splash_screen.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Shows the Flutter overlays (intro, lobby, pause, game over, options,
-/// credits, guide, custom and online lobbies) and pauses the game while
+/// Shows the Flutter overlays (intro, lobby, play setup, pause, game over,
+/// options, credits, guide and the online lobby) and pauses the game while
 /// they are open.
 class Menu extends Component with HasGameReference, KeyboardHandler {
   static const _intro = 'IntroScreen';
   static const _lobby = 'LobbyMenu';
+  static const _play = 'PlayMenu';
   static const _pause = 'PauseMenu';
   static const _gameOver = 'GameOver';
   static const _options = 'Options';
   static const _credits = 'Credits';
   static const _guide = 'GuideScreen';
-  static const _custom = 'CustomGame';
   static const _online = 'OnlineGame';
 
   static const _logoAsset = 'assets/images/ui/logo.png';
@@ -47,7 +48,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     ('@surajrenuka', 'https://www.fiverr.com/surajrenuka'),
   ];
 
-  final List<GameMode> _modes;
   final GameAudio _audio;
   final bool _isTouchDevice;
   final void Function(GameMode mode) _onStart;
@@ -71,15 +71,14 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   bool waitingForHost = false;
 
   /// Whether the running game is an online one: its menus don't offer the
-  /// offline modes, which would quietly drop the session.
+  /// offline games, which would quietly drop the session.
   bool inOnlineGame = false;
 
-  /// Whether two people play rather than one: the lobby lists the modes for
-  /// as many. Touch devices have only modes for one.
-  bool _forTwo = false;
+  /// How the finished game went, shown on the game over screen.
+  String _gameOverTitle = 'Game Over';
+  String? _gameOverSubtitle;
 
   Menu({
-    required List<GameMode> modes,
     required GameAudio audio,
     required bool isTouchDevice,
     required void Function(GameMode mode) onStart,
@@ -87,8 +86,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     required void Function(MatchSetup setup) onStartCustom,
     required void Function(OnlineSession session, MatchSetup setup)
         onStartOnline,
-  })  : _modes = modes,
-        _audio = audio,
+  })  : _audio = audio,
         _isTouchDevice = isTouchDevice,
         _onStart = onStart,
         _onStop = onStop,
@@ -100,12 +98,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     final overlays = {
       _intro: _buildIntro,
       _lobby: _buildLobby,
+      _play: _buildPlay,
       _pause: _buildPause,
       _gameOver: _buildGameOver,
       _options: _buildOptions,
       _credits: _buildCredits,
       _guide: _buildGuide,
-      _custom: _buildCustom,
       _online: _buildOnline,
     };
 
@@ -156,8 +154,10 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     game.resumeEngine();
   }
 
-  void openEndGameMenu() {
+  void openEndGameMenu({String title = 'Game Over', String? subtitle}) {
     _canPause = false;
+    _gameOverTitle = title;
+    _gameOverSubtitle = subtitle;
     _openOverlay(_gameOver);
   }
 
@@ -168,27 +168,32 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     _closeOverlay();
   }
 
-  void _startGame(GameMode mode) {
+  void _startSurvival(int players) {
     _canPause = true;
     _closeOverlay();
-    _onStart(mode);
-
-    if (!_guideSeen) {
-      _guideSeen = true;
-      _openOverlay(_guide);
-    }
+    _onStart(players == 2 ? GameMode.survivalCoop : GameMode.survival);
+    _showGuideOnce();
   }
 
   void _startCustom(MatchSetup setup) {
     _canPause = true;
     _closeOverlay();
     _onStartCustom(setup);
+    _showGuideOnce();
   }
 
   void _startOnline(OnlineSession session, MatchSetup setup) {
     _canPause = true;
     _closeOverlay();
     _onStartOnline(session, setup);
+    _showGuideOnce();
+  }
+
+  void _showGuideOnce() {
+    if (!_guideSeen) {
+      _guideSeen = true;
+      _openOverlay(_guide);
+    }
   }
 
   void _rematch() {
@@ -216,24 +221,10 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   void _closeOverlay() {
     game.overlays.clear();
     game.resumeEngine();
+
+    // Overlays take the keyboard focus; the game wants it back.
+    (game as GameApp).focusNode.requestFocus();
   }
-
-  bool get _canChoosePlayers => _modes.any((mode) => mode.needsTwoPlayers);
-
-  Map<String, VoidCallback> _modeButtons() => {
-        for (final mode in _modes)
-          if (mode.needsTwoPlayers == _forTwo)
-            mode.title: () => _startGame(mode),
-      };
-
-  /// Switches between the modes for one person and for two.
-  Map<String, VoidCallback> _playersButton() => {
-        if (_canChoosePlayers)
-          _forTwo ? '< 2 PLAYERS >' : '< 1 PLAYER >': () {
-            _forTwo = !_forTwo;
-            _openOverlay(_lobby);
-          },
-      };
 
   Widget _buildIntro(BuildContext context, Game game) => SplashScreen(
         onDismiss: _onIntroDismissed,
@@ -242,10 +233,9 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
 
   Widget _buildLobby(BuildContext context, Game game) => GameMenu(
         header: Image.asset(_logoAsset, width: 600),
+        audio: _audio,
         buttons: {
-          ..._playersButton(),
-          ..._modeButtons(),
-          'CUSTOM GAME': () => _openOverlay(_custom),
+          'PLAY': () => _openOverlay(_play),
           // WebRTC runs in browsers only; native builds don't get the game.
           if (kIsWeb) 'ONLINE GAME': () => _openOverlay(_online),
           'OPTIONS': () => _openOverlay(_options),
@@ -253,31 +243,45 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         },
       );
 
+  Widget _buildPlay(BuildContext context, Game game) => PlayMenu(
+        isTouchDevice: _isTouchDevice,
+        audio: _audio,
+        onStartDuel: _startCustom,
+        onStartSurvival: _startSurvival,
+        onBack: () => _openOverlay(_lobby),
+      );
+
   Widget _buildPause(BuildContext context, Game game) => GameMenu(
         title: 'PAUSED',
+        audio: _audio,
         buttons: {
-          // The offline modes would quietly drop the online session.
-          if (!inOnlineGame) ..._modeButtons(),
+          'RESUME': togglePause,
+          // An offline game would quietly drop the online session.
+          if (!inOnlineGame) 'PLAY': () => _openOverlay(_play),
           'Control Guide': () => _openOverlay(_guide),
           'TO LOBBY': openLobby,
         },
       );
 
   Widget _buildGameOver(BuildContext context, Game game) => GameMenu(
-        title: 'Game Over',
+        title: _gameOverTitle,
+        audio: _audio,
         content: [
+          if (_gameOverSubtitle != null)
+            GameText(_gameOverSubtitle!, fontSize: 14),
           if (waitingForHost)
             const GameText('The host picks the next round.', fontSize: 14),
         ],
         buttons: {
           if (rematch != null) 'REMATCH': _rematch,
-          if (!inOnlineGame) ..._modeButtons(),
+          if (!inOnlineGame) 'PLAY': () => _openOverlay(_play),
           'TO LOBBY': openLobby,
         },
       );
 
   Widget _buildOptions(BuildContext context, Game game) => GameMenu(
         title: 'OPTIONS',
+        audio: _audio,
         buttons: {
           _audio.isEnabled ? 'DISABLE AUDIO' : 'ENABLE AUDIO': () {
             _audio.toggle();
@@ -289,6 +293,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
 
   Widget _buildCredits(BuildContext context, Game game) => GameMenu(
         title: 'CREDITS',
+        audio: _audio,
         header: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -307,12 +312,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   Widget _buildGuide(BuildContext context, Game game) => GuideScreen(
         onDismiss: _closeOverlay,
         isTouchDevice: _isTouchDevice,
-      );
-
-  Widget _buildCustom(BuildContext context, Game game) => CustomMenu(
-        isTouchDevice: _isTouchDevice,
-        onStart: _startCustom,
-        onBack: () => _openOverlay(_lobby),
       );
 
   Widget _buildOnline(BuildContext context, Game game) => OnlineMenu(

@@ -246,10 +246,17 @@ class _OnlineMenuState extends State<OnlineMenu> {
     }
   }
 
-  void _fail(String error) => setState(() {
-        _busy = false;
-        _error = error;
-      });
+  void _fail(String error) {
+    // A failed invite or join may finish after the lobby was left.
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => GameMenu(
