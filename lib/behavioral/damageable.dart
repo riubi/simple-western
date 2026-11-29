@@ -34,6 +34,25 @@ mixin Damageable on PositionComponent {
     }
   }
 
+  /// Takes hit points reported by the component's owner, as the other end
+  /// of an online duel reports its own player, telling the listeners as
+  /// damage would.
+  void syncHp(int value) {
+    if (_eliminated) {
+      return;
+    }
+
+    hp = value.clamp(0, maxHp);
+    for (final listener in List.of(_damageListeners)) {
+      listener(hp);
+    }
+
+    if (hp <= 0) {
+      _eliminated = true;
+      onEliminating();
+    }
+  }
+
   /// Gives back up to [amount] hit points, never more than [maxHp]. The
   /// eliminated stay down.
   void heal(int amount) {

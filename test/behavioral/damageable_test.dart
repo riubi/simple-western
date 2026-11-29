@@ -46,6 +46,28 @@ void main() {
     expect(calls, 0);
   });
 
+  test('syncs hit points from the owner, down to elimination', () {
+    final target = _Target();
+    final reportedHp = <int>[];
+    var eliminations = 0;
+    target
+      ..addDamageListener(reportedHp.add)
+      ..addEliminationListener(() => eliminations++);
+
+    target
+      ..syncHp(2)
+      ..syncHp(9)
+      ..syncHp(0);
+
+    expect(reportedHp, [2, 3, 0]);
+    expect(target.hp, 0);
+    expect(target.eliminated, isTrue);
+    expect(eliminations, 1);
+
+    target.syncHp(3);
+    expect(target.hp, 0);
+  });
+
   test('heals up to full health and reports it, but not the eliminated', () {
     final target = _Target();
     final healedTo = <int>[];

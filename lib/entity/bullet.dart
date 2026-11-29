@@ -224,8 +224,14 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       if (!target.eliminated) {
         target.flinch(_direction);
       }
+      game.audio.play(Sound.hit);
       parent?.add(
           PixelEffects.bloodHit(at, _direction, priority: target.priority + 1));
+      // In an online duel a player takes damage only on its owner's
+      // screen; the owner's report syncs the hit points here.
+      if (!target.isRemote) {
+        target.damage(_strength);
+      }
     } else {
       if (target is BreakableObject) {
         target.flinch(_direction);
@@ -233,11 +239,11 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       parent?.add(PixelEffects.impact(at, _direction,
           color: target is CommonObject ? target.asset.chipColor : null,
           priority: target.priority + 1));
-    }
 
-    if (target is Damageable) {
-      game.audio.play(Sound.hit);
-      target.damage(_strength);
+      if (target is Damageable) {
+        game.audio.play(Sound.hit);
+        target.damage(_strength);
+      }
     }
   }
 
