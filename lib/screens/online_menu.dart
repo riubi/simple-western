@@ -109,14 +109,19 @@ class _OnlineMenuState extends State<OnlineMenu> {
       _invitingId = id;
       _busy = true;
       _error = null;
+      // The field keeps the last guest's answer: a stale one breaks the
+      // new invite with a confusing error.
+      _codeInput.clear();
     });
     try {
       final sdp = await _hostTransport!.invite(id);
+      if (!mounted) return;
       setState(() {
         _ownCode = OnlineCode.encode(sdp);
         _busy = false;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Invite failed: $error');
       _fail('Could not create an invite. Another browser?');
     }
   }
@@ -127,10 +132,12 @@ class _OnlineMenuState extends State<OnlineMenu> {
       await _hostTransport!
           .accept(_invitingId!, OnlineCode.decode(_codeInput.text));
       // The channel opens on its own now, and onPeerOpen fills the slot.
+      if (!mounted) return;
       setState(() => _busy = false);
     } on FormatException {
       _fail("That doesn't look like a game code.");
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Accept failed: $error');
       _fail('Could not take the answer. A fresh code?');
     }
   }
@@ -225,6 +232,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
     });
     try {
       final sdp = await transport.join(OnlineCode.decode(_codeInput.text));
+      if (!mounted) return;
       setState(() {
         _ownCode = OnlineCode.encode(sdp);
         _step = _Step.joined;
@@ -232,7 +240,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
       });
     } on FormatException {
       _fail("That doesn't look like a game code.");
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Join failed: $error');
       _fail('Could not reach the host. Another browser?');
     }
   }
@@ -319,7 +328,10 @@ class _OnlineMenuState extends State<OnlineMenu> {
               _invitingId == null &&
               _setup.roster.length < MatchSetup.maxPerTeam * 2)
             'INVITE A PLAYER': _invite,
-          if (_step == _Step.hosting && _invitingId != null && _ownCode != null)
+          if (_step == _Step.hosting &&
+              _invitingId != null &&
+              _ownCode != null &&
+              !_busy)
             'CONNECT': _acceptAnswer,
           if (_step == _Step.hosting && !_setup.isFull) 'ADD BOT': _addBot,
           if (_step == _Step.hosting && _setup.canStart) 'START': _start,
