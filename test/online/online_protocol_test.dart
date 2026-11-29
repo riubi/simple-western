@@ -10,13 +10,26 @@ void main() {
     const sdp = 'v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\na=candidate:1 1 udp';
 
     test('a code makes the round trip', () {
-      expect(OnlineCode.decode(OnlineCode.encode(sdp)), sdp);
+      expect(
+          OnlineCode.decode(
+              OnlineCode.encode(sdp, OnlineCode.hostType), OnlineCode.hostType),
+          sdp);
+    });
+
+    test('a code of the other type is rejected', () {
+      expect(
+          () => OnlineCode.decode(OnlineCode.encode(sdp, OnlineCode.hostType),
+              OnlineCode.answerType),
+          throwsFormatException);
     });
 
     test('rejects anything that is not a game code', () {
-      expect(() => OnlineCode.decode(''), throwsFormatException);
-      expect(() => OnlineCode.decode('hello'), throwsFormatException);
-      expect(() => OnlineCode.decode('aGVsbG8='), throwsFormatException);
+      expect(() => OnlineCode.decode('', OnlineCode.hostType),
+          throwsFormatException);
+      expect(() => OnlineCode.decode('hello', OnlineCode.hostType),
+          throwsFormatException);
+      expect(() => OnlineCode.decode('aGVsbG8=', OnlineCode.hostType),
+          throwsFormatException);
     });
   });
 
@@ -240,6 +253,52 @@ void main() {
       expect(next.roster, coop.roster);
       expect(next.survival, isTrue);
       expect(oneEach.withSeed(2).survival, isFalse);
+    });
+
+    test('toSurvival gathers everyone in one team, the people first', () {
+      const setup = MatchSetup(seed: 1, roster: [
+        RosterEntry(
+            id: 0,
+            fighter: Fighter.drifter,
+            team: 0,
+            driver: MatchSetup.hostDriver),
+        RosterEntry(
+            id: 1,
+            fighter: Fighter.outlaw,
+            team: 1,
+            driver: MatchSetup.botDriver),
+        RosterEntry(
+            id: 2,
+            fighter: Fighter.sheriff,
+            team: 1,
+            driver: MatchSetup.botDriver),
+      ]);
+      final coop = setup.toSurvival();
+      expect(coop.survival, isTrue);
+      expect(coop.fightersIn(1), 0);
+      expect(coop.roster.first.driver, MatchSetup.hostDriver);
+      // Only as many bots as the arena holds past the people.
+      var crowd = coop;
+      for (var i = 0; i < 10; i++) {
+        crowd = crowd.added(MatchSetup.botDriver);
+      }
+      expect(crowd.toSurvival().roster.length, MatchSetup.maxPerTeam);
+    });
+
+    test('toSurvival leaves a roster whose people alone do not fit', () {
+      var setup = oneEach;
+      for (var i = 0; i < 7; i++) {
+        setup = setup.added('$i');
+      }
+      expect(setup.toSurvival(), same(setup));
+    });
+
+    test('toDuel gives a botless right team one bot', () {
+      final coop = oneEach.removed(1).toSurvival();
+      final duel = coop.toDuel();
+      expect(duel.survival, isFalse);
+      expect(duel.canStart, isTrue);
+      expect(duel.roster.last.driver, MatchSetup.botDriver);
     });
   });
 }

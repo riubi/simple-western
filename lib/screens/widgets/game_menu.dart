@@ -78,8 +78,16 @@ class GameMenu extends StatelessWidget {
 }
 
 /// One button is always picked: the arrow keys move the pick and Enter
-/// fires it; the pointer picks and fires too.
+/// fires it; the pointer picks and fires too. All buttons are the same
+/// width — the widest label's — and the picked one wears a bright frame.
 class _Buttons extends StatefulWidget {
+  static const _gap = 8.0;
+  static const _paddingH = 20.0;
+  static const _paddingV = 10.0;
+  static const _frameWidth = 2.0;
+  static const _dimFrame = Color(0x669C6B30);
+  static const _pickedShade = Color(0x339C6B30);
+
   final Map<String, VoidCallback> buttons;
   final GameAudio? audio;
 
@@ -139,23 +147,41 @@ class _ButtonsState extends State<_Buttons> {
       focusNode: _focusNode,
       autofocus: true,
       onKeyEvent: _onKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (index, MapEntry(key: label, value: onTap))
-              in widget.buttons.entries.indexed)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => setState(() => _picked = index),
-              child: GestureDetector(
-                onTap: () => _fire(onTap),
-                child: GameText(
-                  index == picked ? '> $label <' : label,
-                  isTitle: index == picked,
+      child: IntrinsicWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, MapEntry(key: label, value: onTap))
+                in widget.buttons.entries.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : _Buttons._gap),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) => setState(() => _picked = index),
+                  child: GestureDetector(
+                    onTap: () => _fire(onTap),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: _Buttons._paddingH,
+                          vertical: _Buttons._paddingV),
+                      decoration: BoxDecoration(
+                        color: index == picked ? _Buttons._pickedShade : null,
+                        border: Border.all(
+                          color: index == picked
+                              ? GameMenu._frame
+                              : _Buttons._dimFrame,
+                          width: _Buttons._frameWidth,
+                        ),
+                      ),
+                      child: Center(
+                        child: GameText(label, isTitle: index == picked),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

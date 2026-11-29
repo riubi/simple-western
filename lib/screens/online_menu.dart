@@ -99,7 +99,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
       final sdp = await _hostTransport!.invite(id);
       if (!mounted) return;
       setState(() {
-        _ownCode = OnlineCode.encode(sdp);
+        _ownCode = OnlineCode.encode(sdp, OnlineCode.hostType);
         _busy = false;
       });
     } catch (error) {
@@ -111,16 +111,16 @@ class _OnlineMenuState extends State<OnlineMenu> {
   Future<void> _acceptAnswer() async {
     setState(() => _busy = true);
     try {
-      await _hostTransport!
-          .accept(_invitingId!, OnlineCode.decode(_codeInput.text));
-      // onPeerOpen fills the slot when the channel opens.
+      await _hostTransport!.accept(_invitingId!,
+          OnlineCode.decode(_codeInput.text, OnlineCode.answerType));
+      // Stays busy: onPeerOpen fills the slot when the channel opens.
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() => _error = null);
     } on FormatException {
-      _fail("That doesn't look like a game code.");
+      _fail("That's a code of the other side, or no code at all.");
     } catch (error) {
       debugPrint('Accept failed: $error');
-      _fail('Could not take the answer. A fresh code?');
+      _fail('Could not take the answer. A fresh invite?');
     }
   }
 
@@ -155,14 +155,18 @@ class _OnlineMenuState extends State<OnlineMenu> {
       return;
     }
 
+    // A guest never came in on this invite: the answer didn't connect.
+    final connecting = _invitingId == id;
     setState(() {
       final entryId = _peerEntries.remove(id);
       if (entryId != null) {
         _setup = _setup.removed(entryId);
       }
-      if (_invitingId == id) {
+      if (connecting) {
         _invitingId = null;
         _ownCode = null;
+        _busy = false;
+        _error = 'That answer did not connect. A fresh invite?';
       }
       _broadcastRoster();
     });
@@ -208,9 +212,16 @@ class _OnlineMenuState extends State<OnlineMenu> {
       }
     };
     session.onClosed = () {
-      if (!_started) {
-        _fail('The host is gone.');
+      // The channel is gone before the match started: let a fresh code in.
+      if (!mounted || _started) {
+        return;
       }
+      setState(() {
+        _step = _Step.joining;
+        _ownCode = null;
+        _busy = false;
+        _error = 'The host is gone. A fresh code?';
+      });
     };
 
     setState(() {
@@ -219,15 +230,16 @@ class _OnlineMenuState extends State<OnlineMenu> {
       _error = null;
     });
     try {
-      final sdp = await transport.join(OnlineCode.decode(_codeInput.text));
+      final sdp = await transport
+          .join(OnlineCode.decode(_codeInput.text, OnlineCode.hostType));
       if (!mounted) return;
       setState(() {
-        _ownCode = OnlineCode.encode(sdp);
+        _ownCode = OnlineCode.encode(sdp, OnlineCode.answerType);
         _step = _Step.joined;
         _busy = false;
       });
     } on FormatException {
-      _fail("That doesn't look like a game code.");
+      _fail("That's a code of the other side, or no code at all.");
     } catch (error) {
       debugPrint('Join failed: $error');
       _fail('Could not reach the host. Another browser?');
@@ -334,8 +346,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
               _ownCode != null &&
               !_busy)
             'CONNECT': _acceptAnswer,
-          if (_step == _Step.hosting && !_setup.survival && !_setup.isFull)
-            'ADD BOT': _addBot,
+          if (_step == _Step.hosting && !_setup.isFull) 'ADD BOT': _addBot,
           if (_step == _Step.hosting && _canStart) 'START': _start,
           'BACK': widget.onBack,
         },
@@ -344,35 +355,13 @@ class _OnlineMenuState extends State<OnlineMenu> {
   bool get _canStart =>
       _setup.survival ? _setup.roster.isNotEmpty : _setup.canStart;
 
-  /// Duel and back: a survival gathers the people in one team, without the
-  /// bots; a duel without a right team gets one bot to shoot at.
-  void _toggleMode() => _edit((setup) {
-        if (!setup.survival) {
-          final humans = setup.roster
-              .where((entry) => entry.driver != MatchSetup.botDriver)
-              .length;
-          // The arena holds one team of maxPerTeam: more people would start
-          // past its floor.
-          if (humans > MatchSetup.maxPerTeam) {
-            return setup;
-          }
-          return MatchSetup(
-            seed: setup.seed,
-            survival: true,
-            roster: [
-              for (final entry in setup.roster)
-                if (entry.driver != MatchSetup.botDriver)
-                  entry.copyWith(team: 0),
-            ],
-          );
-        }
-        final next = MatchSetup(seed: setup.seed, roster: setup.roster);
-        return next.fightersIn(1) == 0
-            ? next.added(MatchSetup.botDriver)
-            : next;
-      });
+  /// Duel and back: a survival gathers everyone in one team, the bots
+  /// included; a duel without a right team gets one bot to shoot at.
+  void _toggleMode() =>
+      _edit((setup) => setup.survival ? setup.toDuel() : setup.toSurvival());
 
-  void _addBot() => _edit((setup) => setup.added(MatchSetup.botDriver));
+  void _addBot() => _edit((setup) =>
+      setup.added(MatchSetup.botDriver, team: _setup.survival ? 0 : null));
 }
 
 /// A shown code, selectable and with a copy button.
