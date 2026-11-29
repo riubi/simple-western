@@ -86,9 +86,14 @@ class Player extends PositionComponent
   final Gun gun = Gun();
   final String label;
 
-  /// Whether another device drives this player in an online duel. Its hits
-  /// count only there; its owner reports its hit points.
+  /// Whether another device drives this player in an online game. Its hits
+  /// count only there; its owner reports its hit points, its place and its
+  /// bullets, and this screen only shows them.
   final bool isRemote;
+
+  /// Fires when a bullet leaves the muzzle, on the owner's screen only:
+  /// online, the reporter turns it into a shoot message.
+  void Function(Vector2 muzzle, double direction)? onShot;
 
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
       {this.label = '', this.isRemote = false})
@@ -119,6 +124,11 @@ class Player extends PositionComponent
 
   @override
   int get maxHp => _maxHp;
+
+  /// A remote player's place interpolates between its owner's snapshots
+  /// instead of walking from the states they hold.
+  @override
+  bool get isExternallyDriven => isRemote;
 
   @override
   Future<void> onLoad() async {
@@ -182,19 +192,34 @@ class Player extends PositionComponent
       sayPhrase(_helloPhrases[Random().nextInt(_helloPhrases.length)]);
 
   void _shoot() {
+    // A remote figure's bullets come with the owner's shoot messages; its
+    // animation still plays, so all that happens here is visual.
+    if (isRemote) {
+      return;
+    }
+
     if (!gun.shoot()) {
       game.audio.play(Sound.emptyClip);
       return;
     }
 
+    fireBullet(_pointAhead(_muzzleReach, _muzzleHeight), facing);
+  }
+
+  /// Fires a bullet from [muzzle] in [direction] (1 right, -1 left): the
+  /// shooting animation calls it on the owner's screen, the owner's shoot
+  /// message on every other.
+  void fireBullet(Vector2 muzzle, double direction) {
     game.audio.playShot();
 
-    final muzzle = _pointAhead(_muzzleReach, _muzzleHeight);
     _addToArena(
-        PixelEffects.muzzleFlash(muzzle, facing, priority: priority + 1));
-    _addToArena(Bullet(facing, shooter: this, groundY: position.y + size.y)
+        PixelEffects.muzzleFlash(muzzle, direction, priority: priority + 1));
+    _addToArena(Bullet(direction,
+        shooter: this, groundY: muzzle.y - _muzzleHeight + size.y)
       ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2)
       ..priority = priority + 1);
+
+    onShot?.call(muzzle, direction);
   }
 
   void _reload() {

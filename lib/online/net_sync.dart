@@ -1,18 +1,15 @@
-import 'dart:math';
-
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/online/online_message.dart';
 
-/// Reports a player this device drives to the others: its held states
-/// whenever they change, its hit points whenever they do, and its position
-/// a dozen times a second to correct drift.
+/// Reports a player this device drives to the others: a snapshot of its
+/// place and held states twenty times a second, its hit points whenever
+/// they change, and every bullet the moment it leaves.
 class NetReporter extends Component {
-  /// Positions per second. The channel is local-network fast; the limit
-  /// only spares the messages, not the smoothness, as the far side simulates
-  /// movement between them.
-  static const _positionPeriod = 1 / 15;
+  /// Snapshots per second. The far side interpolates between them, so more
+  /// would barely show; the limit spares the messages.
+  static const _snapshotPeriod = 1 / 20;
 
   final Player _player;
 
@@ -22,62 +19,74 @@ class NetReporter extends Component {
   /// How an encoded message reaches the others: the session's send.
   final void Function(String encoded) _send;
 
-  String _lastStates = '';
-  double _sincePosition = _positionPeriod;
+  double _sinceSnapshot = _snapshotPeriod;
 
   NetReporter(this._player, this._playerId, this._send);
 
   @override
   void onMount() {
     _player.addDamageListener(_reportHp);
+    _player.onShot = _reportShot;
     super.onMount();
   }
 
   @override
   void onRemove() {
     _player.removeDamageListener(_reportHp);
+    _player.onShot = null;
     super.onRemove();
   }
 
   /// The owner alone counts the player's hits; it reports what they left.
   void _reportHp(int hp) => _send(OnlineMessage.encodeHp(_playerId, hp));
 
+  /// The owner's bullets fly from where they really left; every other
+  /// screen flies the same bullet rather than re-guessing it.
+  void _reportShot(Vector2 muzzle, double direction) => _send(
+      OnlineMessage.encodeShoot(_playerId, muzzle.x, muzzle.y, direction));
+
   @override
   void update(double dt) {
-    final states = OnlineMessage.encodeStates(_playerId, _player.currentStates);
-    if (states != _lastStates) {
-      _lastStates = states;
-      _send(states);
-    }
-
-    _sincePosition += dt;
-    if (_sincePosition >= _positionPeriod) {
-      _sincePosition = 0;
-      _send(OnlineMessage.encodePosition(
-          _playerId, _player.position.x, _player.position.y));
+    _sinceSnapshot += dt;
+    if (_sinceSnapshot >= _snapshotPeriod) {
+      _sinceSnapshot = 0;
+      _send(OnlineMessage.encodeSnapshot(_playerId, _player.position.x,
+          _player.position.y, _player.currentStates));
     }
   }
 }
 
-/// Drives a player of another device from its messages: it holds the states
-/// they hold, and its place slides to where they say it is.
-class NetDriver extends Component {
-  /// Further off than this the figure snaps, closer it slides over: small
-  /// drift shouldn't teleport anyone.
-  static const _snapDistance = 40.0;
+/// A player's place at a moment on this screen's clock, for the
+/// interpolation.
+typedef _Snapshot = ({double t, double x, double y});
 
-  /// How fast the figure slides to its synced place, in shares of the way
-  /// per second.
-  static const _catchUpRate = 12.0;
+/// Drives a player of another device from its messages. The figure doesn't
+/// walk here: its place interpolates between the owner's snapshots, drawn a
+/// moment behind the newest one, and its states only play its animations.
+class NetDriver extends Component {
+  /// How far behind the newest snapshot the figure is drawn: the next one
+  /// arrives by then, so the motion never has to guess ahead.
+  static const _delay = .12;
+
+  /// A jump this far isn't walked but snapped: a new round, a big desync.
+  static const _snapDistance = 60.0;
+
+  /// History kept for the interpolation, in seconds.
+  static const _keep = 1.0;
+
+  /// The speed, in pixels a second, from which the figure counts as moving:
+  /// below it the interpolation's rounding would start the run animation.
+  static const _runSpeed = 5.0;
 
   final Player _player;
-  Vector2? _knownPosition;
+  final List<_Snapshot> _snapshots = [];
+  double _clock = 0;
 
   NetDriver(this._player);
 
   void apply(OnlineMessage message) {
     switch (message) {
-      case StatesMessage(:final states):
+      case SnapshotMessage(:final x, :final y, :final states):
         // A death on the owner's screen is authoritative: the bullet paths
         // may have diverged just enough to miss here.
         if (states.contains(ObjectState.dead) && !_player.eliminated) {
@@ -86,8 +95,10 @@ class NetDriver extends Component {
         _player.currentStates
           ..clear()
           ..addAll(states);
-      case PositionMessage(:final x, :final y):
-        _knownPosition = Vector2(x, y);
+        _face(states);
+        _push(x, y);
+      case ShootMessage(:final x, :final y, :final direction):
+        _player.fireBullet(Vector2(x, y), direction);
       case HpMessage(:final hp):
         _player.syncHp(hp);
       default:
@@ -96,16 +107,67 @@ class NetDriver extends Component {
 
   @override
   void update(double dt) {
-    final known = _knownPosition;
-    if (known == null) {
+    _clock += dt;
+    if (_snapshots.isEmpty) {
       return;
     }
 
-    final offset = known - _player.position;
-    if (offset.length > _snapDistance) {
-      _player.position.setFrom(known);
-    } else {
-      _player.position.add(offset * min(1.0, _catchUpRate * dt));
+    final renderT = _clock - _delay;
+    final (older, newer) = _bracket(renderT);
+    final span = newer.t - older.t;
+    final share = span > 0 ? ((renderT - older.t) / span).clamp(0.0, 1.0) : 1.0;
+    final at = Vector2(
+      older.x + (newer.x - older.x) * share,
+      older.y + (newer.y - older.y) * share,
+    );
+
+    final moved = at - _player.position;
+    _player.position.setFrom(at);
+    // The animation reads the pace for the run: the figure doesn't walk
+    // here, so the interpolation says whether it's moving.
+    _player.pace = dt > 0 && moved.length / dt > _runSpeed ? 1 : 0;
+  }
+
+  /// The two snapshots around [t], or the nearest edge one twice.
+  (_Snapshot, _Snapshot) _bracket(double t) {
+    if (_snapshots.length == 1 || t <= _snapshots.first.t) {
+      return (_snapshots.first, _snapshots.first);
+    }
+    if (t >= _snapshots.last.t) {
+      return (_snapshots.last, _snapshots.last);
+    }
+    for (var i = 0; i < _snapshots.length - 1; i++) {
+      if (_snapshots[i].t <= t && _snapshots[i + 1].t >= t) {
+        return (_snapshots[i], _snapshots[i + 1]);
+      }
+    }
+    return (_snapshots.last, _snapshots.last);
+  }
+
+  /// The owner's facing comes with the direction states: the figure doesn't
+  /// walk here, so it wouldn't turn on its own.
+  void _face(Set<ObjectState> states) {
+    if (states.contains(ObjectState.left)) {
+      _player.turnLeft();
+    } else if (states.contains(ObjectState.right)) {
+      _player.turnRight();
+    }
+  }
+
+  void _push(double x, double y) {
+    final last = _snapshots.isEmpty ? null : _snapshots.last;
+    if (last != null) {
+      // Squared, so a snapshot twenty times a second costs no vector.
+      final dx = x - last.x;
+      final dy = y - last.y;
+      if (dx * dx + dy * dy > _snapDistance * _snapDistance) {
+        _snapshots.clear();
+        _player.position.setValues(x, y);
+      }
+    }
+    _snapshots.add((t: _clock, x: x, y: y));
+    while (_snapshots.length > 1 && _snapshots.first.t < _clock - _keep) {
+      _snapshots.removeAt(0);
     }
   }
 }

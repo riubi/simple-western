@@ -21,29 +21,40 @@ void main() {
   });
 
   group('OnlineMessage', () {
-    test('states make the round trip, whatever order they come in', () {
-      final decoded = OnlineMessage.decode(OnlineMessage.encodeStates(
-          2, {ObjectState.right, ObjectState.up, ObjectState.shoot}));
-      expect(decoded, isA<StatesMessage>());
-      expect((decoded as StatesMessage).player, 2);
-      expect(decoded.states,
+    test('a snapshot makes the round trip, whatever order the states come in',
+        () {
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeSnapshot(
+          2,
+          12.34,
+          56.78,
+          {ObjectState.right, ObjectState.up, ObjectState.shoot}));
+      expect(decoded, isA<SnapshotMessage>());
+      final snapshot = decoded as SnapshotMessage;
+      expect(snapshot.player, 2);
+      expect(snapshot.x, 12.3);
+      expect(snapshot.y, 56.8);
+      expect(snapshot.states,
           {ObjectState.up, ObjectState.right, ObjectState.shoot});
     });
 
-    test('the same states encode to the same message', () {
+    test('the same snapshot encodes to the same message', () {
       expect(
-        OnlineMessage.encodeStates(1, {ObjectState.right, ObjectState.up}),
-        OnlineMessage.encodeStates(1, {ObjectState.up, ObjectState.right}),
+        OnlineMessage.encodeSnapshot(
+            1, 1.0, 2.0, {ObjectState.right, ObjectState.up}),
+        OnlineMessage.encodeSnapshot(
+            1, 1.0, 2.0, {ObjectState.up, ObjectState.right}),
       );
     });
 
-    test('a position makes the round trip, rounded to a pixel tenth', () {
+    test('a shot makes the round trip', () {
       final decoded =
-          OnlineMessage.decode(OnlineMessage.encodePosition(3, 12.34, 56.78));
-      expect(decoded, isA<PositionMessage>());
-      expect((decoded as PositionMessage).player, 3);
-      expect(decoded.x, 12.3);
-      expect(decoded.y, 56.8);
+          OnlineMessage.decode(OnlineMessage.encodeShoot(3, 12.34, 56.78, -1));
+      expect(decoded, isA<ShootMessage>());
+      final shot = decoded as ShootMessage;
+      expect(shot.player, 3);
+      expect(shot.x, 12.3);
+      expect(shot.y, 56.8);
+      expect(shot.direction, -1);
     });
 
     test('hit points make the round trip', () {
@@ -111,10 +122,13 @@ void main() {
       expect(OnlineMessage.decode(''), isNull);
       expect(OnlineMessage.decode('not json'), isNull);
       expect(OnlineMessage.decode('{"t":"mystery"}'), isNull);
-      expect(OnlineMessage.decode('{"t":"p","x":"left"}'), isNull);
-      expect(OnlineMessage.decode('{"t":"p","i":0,"x":1}'), isNull);
+      expect(OnlineMessage.decode('{"t":"u","i":0,"x":"left","y":2,"v":[]}'),
+          isNull);
+      expect(OnlineMessage.decode('{"t":"u","i":0,"x":1,"y":2}'), isNull);
+      expect(OnlineMessage.decode('{"t":"f","i":0,"x":1,"y":2,"d":"left"}'),
+          isNull);
       expect(OnlineMessage.decode('{"t":"h","i":1,"v":"four"}'), isNull);
-      expect(OnlineMessage.decode('{"t":"s","v":["up"]}'), isNull);
+      expect(OnlineMessage.decode('{"t":"u","x":1,"y":2,"v":["up"]}'), isNull);
     });
   });
 
