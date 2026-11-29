@@ -91,9 +91,15 @@
 
   window.swOnlineAccept = function (id, answerSdp) {
     var peer = peers[id];
-    return peer
-      ? peer.pc.setRemoteDescription({ type: 'answer', sdp: answerSdp })
-      : Promise.reject(new Error('no invite for ' + id));
+    if (!peer) {
+      return Promise.reject(new Error('no invite for ' + id));
+    }
+    // A repeated accept, a double press for one, is not an error: the
+    // answer is in already.
+    if (peer.pc.signalingState === 'stable') {
+      return Promise.resolve();
+    }
+    return peer.pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
   };
 
   window.swOnlineSend = function (id, text) {
