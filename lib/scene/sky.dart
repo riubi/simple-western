@@ -1,70 +1,85 @@
 import 'dart:math';
-import 'dart:ui';
 
 import 'package:flame/components.dart';
-import 'package:simple_western/interface/gradient_background.dart';
-import 'package:simple_western/interface/mirrored_background.dart';
-import 'package:simple_western/interface/painted_background.dart';
+import 'package:simple_western/interface/tiled_background.dart';
 import 'package:simple_western/object/cloud.dart';
+import 'package:simple_western/object/vulture.dart';
 
+/// The evening sky over the arena, whose far edge is the horizon at y = 0:
+/// the sky itself with its first stars, the setting sun, clouds drifting
+/// by, vultures circling and the mesas and the town on the horizon.
 class Sky extends PositionComponent with HasGameReference {
-  static const _sunHeightFactor = .95;
+  static const _sky = 'backgrounds/sky.png';
+  static const _stars = 'backgrounds/stars.png';
+  static const _horizon = 'backgrounds/horizon.png';
+  static const _sun = 'objects/sun.png';
+  static const _cloudKinds = 5;
+  static final _clouds = [
+    for (var kind = 1; kind <= _cloudKinds; kind++) 'objects/cloud$kind.png',
+  ];
+
+  /// How high the stars begin: where the sky turns dark enough.
+  static const _starsHeight = 400.0;
+
+  /// How high the sun's middle is: low enough to set behind the mesas.
+  static const _sunHeight = 44.0;
+
   static const _cloudMinSpeed = 8.0;
   static const _cloudMaxSpeed = 30.0;
-  static const _bottomLimiter = 150;
-  static const _topLimiter = 75;
+
+  /// How high the clouds float: over the mesas, and low enough for short
+  /// screens to show some.
+  static const _cloudLowest = 150.0;
+  static const _cloudHighest = 420.0;
+
+  /// Where the first clouds are, as shares of half [_cloudSpread].
   static const _starterCloudPositions = [-.9, -.4, 0.6, 0.9];
+  static const _cloudSpread = 1536.0;
 
-  /// Extra room around the screen covered by the backgrounds, so the edges
-  /// don't show while the match shakes.
-  static const _edgeMargin = 8.0;
+  /// What the vultures circle, how wide, and in how many seconds.
+  static final _vultureCentre = Vector2(-260, -215);
+  static const _vultureCircles = [(36.0, 16.0), (52.0, 21.0), (64.0, 25.0)];
+  static const _minGlideTime = 1.2;
+  static const _maxGlideTime = 2.0;
 
-  static const _sun = 'objects/sun.png';
-  static const _sky = 'backgrounds/sky-bg.png';
-
-  static const _cloud1 = 'objects/cloud1.png';
-  static const _cloud2 = 'objects/cloud2.png';
-
-  static const _topBgColor = Color(0xFFEDA540);
-  static const _bottomBgColor = Color(0xFFFADF9E);
-
-  final PaintedBackground _paintedBgComponent = PaintedBackground(_topBgColor);
-  final GradientBackground _gradientBgComponent =
-      GradientBackground(_topBgColor, _bottomBgColor);
-  final SpriteComponent _sunComponent =
-      SpriteComponent(anchor: Anchor.topCenter);
-
-  /// Drawn at its own size, like the land, so its pixels stay square and as
-  /// big as the land's.
-  late final MirroredBackground _skyComponent;
+  /// The vultures and the mesas are in front of the clouds, which are added
+  /// all the time.
+  static const _frontPriority = 1;
 
   final List<Sprite> _cloudSprites = [];
+  final Random _random = Random();
 
   Sky() : super(anchor: Anchor.bottomCenter);
 
   @override
   Future<void> onLoad() async {
-    _sunComponent.sprite = await Sprite.load(_sun);
-    _skyComponent = MirroredBackground(
-      await Sprite.load(_sky),
-      anchor: Anchor.bottomCenter,
-    );
-    _sunComponent.position.y = -_skyComponent.height * _sunHeightFactor;
-
-    _cloudSprites.addAll([
-      await Sprite.load(_cloud1),
-      await Sprite.load(_cloud2),
-    ]);
+    _cloudSprites
+        .addAll([for (final cloud in _clouds) await Sprite.load(cloud)]);
 
     await addAll([
-      _paintedBgComponent,
-      _gradientBgComponent,
-      _skyComponent,
-      _sunComponent,
-      ..._createClouds(_skyComponent.width / 2),
+      TiledBackground(_sky, TileSpread.upwards),
+      TiledBackground(_stars, TileSpread.alongHorizon,
+          position: Vector2(0, -_starsHeight)),
+      SpriteComponent(
+        sprite: await Sprite.load(_sun),
+        anchor: Anchor.center,
+        position: Vector2(0, -_sunHeight),
+      ),
+      for (final share in _starterCloudPositions)
+        _createCloud(x: _cloudSpread / 2 * share),
+      for (final (index, (radius, period)) in _vultureCircles.indexed)
+        Vulture(
+          centre: _vultureCentre,
+          radius: radius,
+          period: period,
+          angle: 2 * pi * index / _vultureCircles.length,
+          glideTime: _minGlideTime +
+              _random.nextDouble() * (_maxGlideTime - _minGlideTime),
+          priority: _frontPriority,
+        ),
+      TiledBackground(_horizon, TileSpread.alongHorizon,
+          priority: _frontPriority),
     ]);
-
-    resize(game.size);
 
     await super.onLoad();
   }
@@ -78,34 +93,6 @@ class Sky extends PositionComponent with HasGameReference {
     super.onChildrenChanged(child, type);
   }
 
-  @override
-  void onGameResize(Vector2 size) {
-    resize(size);
-
-    super.onGameResize(size);
-  }
-
-  /// Sizes the backgrounds to cover the whole screen. The match can be scaled
-  /// down and moved on small screens, so screen sizes are converted to local
-  /// units first.
-  void resize(Vector2 screenSize) {
-    final localScale = absoluteScale.x;
-    if (localScale <= 0) {
-      return;
-    }
-
-    final screenWidth = screenSize.x / localScale + _edgeMargin * 2;
-    final heightAboveSky = absoluteTopLeftPosition.y / localScale;
-
-    _paintedBgComponent
-      ..size.x = screenWidth
-      ..size.y = heightAboveSky + _edgeMargin;
-
-    _gradientBgComponent
-      ..size.x = screenWidth
-      ..size.y = _skyComponent.height;
-  }
-
   /// Half the width of the screen in local units: the sky's middle is in the
   /// middle of the screen.
   double get _visibleHalfWidth {
@@ -114,28 +101,16 @@ class Sky extends PositionComponent with HasGameReference {
   }
 
   Cloud _createCloud({double? x}) {
-    final randomFactor = Random().nextInt(10) / 9;
+    final speed = _cloudMinSpeed +
+        _random.nextDouble() * (_cloudMaxSpeed - _cloudMinSpeed);
+    final sprite = _cloudSprites[_random.nextInt(_cloudSprites.length)];
 
-    final speed =
-        Random().nextInt(100) / 100 * (_cloudMaxSpeed - _cloudMinSpeed) +
-            _cloudMinSpeed;
+    // New clouds come in from just past the left edge of the screen.
+    final start =
+        x ?? -max(_cloudSpread / 2, _visibleHalfWidth) - sprite.srcSize.x;
+    final height =
+        _cloudLowest + _random.nextDouble() * (_cloudHighest - _cloudLowest);
 
-    final sprite = _cloudSprites[(speed % 2).toInt()];
-
-    // New clouds come in from just past the left edge of the sky or of the
-    // screen, whichever is further out.
-    final cloudStartPosition = x ??
-        -max(_skyComponent.width / 2, _visibleHalfWidth) - sprite.srcSize.x;
-
-    final verticalPosition =
-        -((_skyComponent.height - _topLimiter - _bottomLimiter) * randomFactor +
-            _bottomLimiter);
-
-    return Cloud(speed, sprite, Vector2(cloudStartPosition, verticalPosition));
+    return Cloud(speed, sprite, Vector2(start, -height));
   }
-
-  List<Cloud> _createClouds(double bgWidth) => [
-        for (final horizontalFactor in _starterCloudPositions)
-          _createCloud(x: bgWidth * horizontalFactor),
-      ];
 }
