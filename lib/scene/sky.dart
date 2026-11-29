@@ -86,7 +86,8 @@ class Sky extends PositionComponent with HasGameReference {
 
   @override
   void onChildrenChanged(Component child, ChildrenChangeType type) {
-    if (type == ChildrenChangeType.removed) {
+    // Only a cloud that left needs replacing; the rest of the sky stays.
+    if (type == ChildrenChangeType.removed && child is Cloud) {
       add(_createCloud());
     }
 

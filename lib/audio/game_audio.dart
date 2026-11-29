@@ -45,6 +45,9 @@ class GameAudio {
   final Map<Sound, AudioPool> _pools = {};
   bool _enabled = true;
 
+  /// The last music asked for, so turning the sound back on can resume it.
+  Music? _music;
+
   GameAudio({Random? random}) : _random = random ?? Random();
 
   bool get isEnabled => _enabled;
@@ -82,6 +85,7 @@ class GameAudio {
   }
 
   void playMusic(Music track) {
+    _music = track;
     if (!_enabled) {
       return;
     }
@@ -106,9 +110,15 @@ class GameAudio {
   }
 
   void toggle() {
-    if (_enabled) {
-      unawaited(FlameAudio.bgm.stop());
-    }
     _enabled = !_enabled;
+    if (!_enabled) {
+      unawaited(FlameAudio.bgm.stop());
+      return;
+    }
+
+    final music = _music;
+    if (music != null) {
+      playMusic(music);
+    }
   }
 }

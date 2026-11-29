@@ -88,15 +88,16 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       if (!targets[i].overlaps(path)) {
         continue;
       }
-      if (first == null ||
-          (direction > 0
-              ? targets[i].left < targets[first].left
-              : targets[i].right > targets[first].right)) {
+      if (first == null || _isNearer(targets[i], targets[first], direction)) {
         first = i;
       }
     }
     return first;
   }
+
+  /// Whether a bullet flying in [direction] meets [rect] before [other].
+  static bool _isNearer(Rect rect, Rect other, double direction) =>
+      direction > 0 ? rect.left < other.left : rect.right > other.right;
 
   @override
   void update(double dt) {
@@ -172,24 +173,39 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
 
   /// Strikes the first player or cover on [path]. Returns whether there was
   /// one.
+  ///
+  /// Walks the arena's children once, without lists: a bullet checks this
+  /// every frame, so it can't afford to build them each time.
   bool _hitFirstTarget(Rect path) {
-    final targets = [
-      for (final target
-          in parent?.children.whereType<Obstaclable>() ?? const <Obstaclable>[])
-        if (target != _shooter &&
-            (target is! CommonObject || target.asset.isCover) &&
-            // A broken prop is still there until the next update.
-            !(target is BreakableObject && target.eliminated))
-          target,
-    ];
-    final index = firstHit(
-        [for (final target in targets) _footprint(target)], path, _direction);
-    if (index == null) {
+    PositionComponent? first;
+    Rect? firstFootprint;
+    for (final child in parent?.children ?? const <Component>[]) {
+      if (child is! PositionComponent ||
+          child is! Obstaclable ||
+          child == _shooter ||
+          (child is CommonObject && !child.asset.isCover) ||
+          // A broken prop is still there until the next update.
+          (child is BreakableObject && child.eliminated)) {
+        continue;
+      }
+
+      final footprint = _footprint(child);
+      if (!footprint.overlaps(path)) {
+        continue;
+      }
+      final nearest = firstFootprint;
+      if (nearest == null || _isNearer(footprint, nearest, _direction)) {
+        first = child;
+        firstFootprint = footprint;
+      }
+    }
+
+    final target = first;
+    final footprint = firstFootprint;
+    if (target == null || footprint == null) {
       return false;
     }
 
-    final target = targets[index];
-    final footprint = _footprint(target);
     _strike(
       target,
       Vector2(
