@@ -9,6 +9,16 @@ and test your skills in fast-paced shootouts!
 
 ---
 
+## 🎯 **Modes**
+
+Pick one or two players in the lobby with `< 1 PLAYER >`.
+
+- **Duel**: alone against a bot, or two players against each other.
+- **Survival**: alone or together, hold the town's main street against waves of bandits, each bigger and quicker
+  than the last. You get some health and a full clip back between waves.
+
+---
+
 ## 🕹 **Controls**
 
 | Player         | Movement     | Shoot         | Reload  | Pause    |
@@ -19,8 +29,8 @@ and test your skills in fast-paced shootouts!
 ### 📱 Phones and tablets
 
 The game also runs on touch screens, in landscape. Move with the stick in the bottom-left corner, shoot and reload
-with the buttons on the right, pause with `II`. On touch screens only *Duel vs Bot* is available, since the other
-modes need two players on one keyboard.
+with the buttons on the right, pause with `II`. On touch screens the modes for one player are available: the others need
+two players on one keyboard.
 
 💡 **Tip**: Watch your ammo! Running out in the middle of a duel can be deadly.
 

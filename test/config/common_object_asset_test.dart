@@ -31,6 +31,13 @@ void main() {
     }
   });
 
+  test('every prop has its image', () {
+    for (final asset in CommonObjectAsset.values) {
+      expect(File('$images/${asset.asset}').existsSync(), isTrue,
+          reason: '$asset');
+    }
+  });
+
   test('a battered prop takes the place of the whole one', () {
     for (final asset in CommonObjectAsset.values.where((a) => a.isBreakable)) {
       expect(pngSize('$images/${asset.damagedAsset}'),

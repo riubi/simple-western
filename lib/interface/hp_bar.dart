@@ -25,8 +25,10 @@ class HpBar extends PositionComponent {
 
   @override
   Future<void> onLoad() async {
-    player.addDamageListener(_onDamage);
-    _onDamage(player.hp);
+    player
+      ..addDamageListener(_show)
+      ..addHealListener(_show);
+    _show(player.hp);
 
     await addAll([_border, _fill]);
     await super.onLoad();
@@ -34,11 +36,13 @@ class HpBar extends PositionComponent {
 
   @override
   void onRemove() {
-    player.removeDamageListener(_onDamage);
+    player
+      ..removeDamageListener(_show)
+      ..removeHealListener(_show);
     super.onRemove();
   }
 
-  void _onDamage(int hp) {
+  void _show(int hp) {
     final width = hp / player.maxHp * barWidth;
     _fill.size.x = width.clamp(0, barWidth);
   }

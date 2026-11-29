@@ -43,6 +43,9 @@ PALETTE = {
     'g': (0x79, 0x9A, 0x28, 255),
     'Y': (0x95, 0xA9, 0x38, 255),
     'p': (0xD2, 0xD6, 0x8C, 255),
+    # Water in a trough, the sky on it.
+    '~': (0x9F, 0xC4, 0xC8, 255),
+    'v': (0x6B, 0x96, 0xA3, 255),
     # The shadow where a prop meets the ground, as faint as the cactus's.
     '_': (0, 0, 0, 58),
 }
@@ -92,6 +95,45 @@ PROPS = {
         "rrrrrrrrrqqqqqqq",
         ".rrrrrqqqqqqqqq.",
         "________________",
+    ],
+    # A stone horse trough full of water, for the town: low cover that
+    # bullets don't break.
+    'trough': [
+        ".RRRRRRRRRRRRRRr.",
+        "Rr~~~~~~~~~~~~vrq",
+        "Rr~~~~~~~~~vvvvrq",
+        "RRRRRRRRRRRRRRRrq",
+        "Rrrrrqrrrrrrqrrrq",
+        "Rrrrrqrrrrrrqrrrq",
+        "qqqqqqqqqqqqqqqqq",
+        "Rrrqrrrrrrqrrrrrq",
+        "Rrrqrrrrrrqrrrrqq",
+        "_________________",
+    ],
+    # The town well: a stone ring under a little plank roof, with a bucket
+    # on a rope.
+    'well': [
+        ".....HHHHH.....",
+        "...HHWWWLLHH...",
+        ".HHWWWWLLLLDHH.",
+        "HWWWWWLLLLLDDDH",
+        "HHHHHHHHHHHHHHH",
+        ".LH.........DH.",
+        ".LH....D....DH.",
+        ".LH....D....DH.",
+        ".LH...HHH...DH.",
+        ".LH...WLH...DH.",
+        ".LH...HHH...DH.",
+        ".LH.........DH.",
+        ".RRRRRRRRRRRRr.",
+        "RRqoooooooooqrq",
+        "RRRRRRRRRRRRRrq",
+        "Rrrrqrrrrrqrrrq",
+        "Rrrrqrrrrrqrrrq",
+        "qqqqqqqqqqqqqqq",
+        "Rrqrrrrrqrrrrrq",
+        "Rrqrrrrrqrrrrqq",
+        "_______________",
     ],
 }
 

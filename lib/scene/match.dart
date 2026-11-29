@@ -4,11 +4,14 @@ import 'package:flame/components.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/tiled_background.dart';
 import 'package:simple_western/scene/battle.dart';
+import 'package:simple_western/scene/battle_map.dart';
 import 'package:simple_western/scene/sky.dart';
+import 'package:simple_western/scene/survival.dart';
 
-/// One round: the sky, the ground and the arena with both teams.
+/// One round: the sky, the ground and the arena with both teams. It ends
+/// when a team has fallen; in [Survival], only when the left team, the
+/// players, has.
 class Match extends PositionComponent with HasGameReference, HasTimeScale {
-  static const _groundAsset = 'backgrounds/ground.png';
   static const _finishDelay = 1.0;
 
   /// How far, in screen pixels, and for how long, in real seconds, the
@@ -34,6 +37,7 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
 
   final Battle _battle;
   final Sky _sky;
+  final Survival? _survival;
   final Random _random = Random();
 
   bool _isFinished = false;
@@ -45,36 +49,45 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
   double _slowMotionTimeLeft = 0;
 
   /// [sideReserve] is the width to keep free on both sides of the arena, for
-  /// example for on-screen controls.
+  /// example for on-screen controls. Without a [map], one of the desert's is
+  /// picked at random. With [survival], the right team comes in waves.
   Match(
     this._leftTeam,
     this._rightTeam, {
     required void Function() onFinish,
     double sideReserve = 0,
+    BattleMap? map,
+    Survival? survival,
   })  : _onFinish = onFinish,
         _sideReserve = sideReserve,
+        _survival = survival,
         _sky = Sky()..position = battlePosition,
-        _battle = Battle(_leftTeam, _rightTeam, battleSize, battlePosition),
+        _battle = Battle(_leftTeam, _rightTeam, map ?? BattleMap.any(Random()),
+            battleSize, battlePosition),
         super(anchor: Anchor.topCenter) {
     final players = _leftTeam.union(_rightTeam).toList();
-    for (final player in players) {
-      player
-        ..addDamageListener(_onHit)
-        ..addEliminationListener(_onFall);
-    }
+    players.forEach(_watch);
     players[_random.nextInt(players.length)].sayHello();
   }
+
+  Battle get battle => _battle;
 
   @override
   Future<void> onLoad() async {
     _fitTo(game.size);
 
     // The ground goes over the bottom of the sun setting behind the horizon.
+    final street = _battle.map.setting.street;
+    final survival = _survival;
     await addAll([
       _sky,
-      TiledBackground(_groundAsset, TileSpread.downwards,
+      if (street != null)
+        TiledBackground(street, TileSpread.alongHorizon,
+            position: battlePosition),
+      TiledBackground(_battle.map.setting.ground, TileSpread.downwards,
           position: battlePosition),
       _battle,
+      if (survival != null) survival,
     ]);
 
     await super.onLoad();
@@ -121,20 +134,37 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
     position = _restPosition.clone();
   }
 
+  /// Brings [player] into the right team in the middle of the match, at
+  /// [at] in the arena.
+  void bringIn(Player player, Vector2 at) {
+    _watch(player);
+    _battle.bringIn(player, at);
+  }
+
+  /// Plays the next moment slowed down, as the last fall of a match.
+  void slowDown() {
+    timeScale = _slowMotionScale;
+    _slowMotionTimeLeft = _slowMotionTime;
+  }
+
+  void _watch(Player player) => player
+    ..addDamageListener(_onHit)
+    ..addEliminationListener(_onFall);
+
   void _onHit(int hp) => _shake(_hitShake.strength, _hitShake.time);
 
   void _onFall() {
     _shake(_fallShake.strength, _fallShake.time);
 
-    final hasWinner = _leftTeam.every((player) => player.eliminated) ||
-        _rightTeam.every((player) => player.eliminated);
-    if (_isFinished || !hasWinner) {
+    bool fallen(Set<Player> team) => team.every((player) => player.eliminated);
+    final isOver =
+        fallen(_leftTeam) || (_survival == null && fallen(_rightTeam));
+    if (_isFinished || !isOver) {
       return;
     }
 
     _isFinished = true;
-    timeScale = _slowMotionScale;
-    _slowMotionTimeLeft = _slowMotionTime;
+    slowDown();
     // A component timer pauses with the engine and is removed together with
     // the match, so the result can't pop up after the match was left.
     add(TimerComponent(

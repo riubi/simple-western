@@ -25,6 +25,7 @@ class Player extends PositionComponent
         Obstaclable,
         Prioritized,
         Damageable,
+        HasVisibility,
         HasGameReference<GameApp> {
   static const _xSpeed = 180;
   static const _ySpeed = 120;

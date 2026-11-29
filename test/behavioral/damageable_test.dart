@@ -45,4 +45,26 @@ void main() {
 
     expect(calls, 0);
   });
+
+  test('heals up to full health and reports it, but not the eliminated', () {
+    final target = _Target();
+    final healedTo = <int>[];
+    target
+      ..addHealListener(healedTo.add)
+      ..damage(2)
+      ..heal(1)
+      ..heal(5)
+      ..heal(1);
+
+    expect(healedTo, [2, 3]);
+    expect(target.hp, 3);
+
+    target
+      ..damage(3)
+      ..heal(2);
+
+    expect(target.eliminated, isTrue);
+    expect(target.hp, 0);
+    expect(healedTo, [2, 3]);
+  });
 }

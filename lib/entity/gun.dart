@@ -29,6 +29,16 @@ class Gun {
     return true;
   }
 
+  /// Fills the clip at once, as between waves.
+  void refill() {
+    if (_bullets >= clipSize) {
+      return;
+    }
+
+    _bullets = clipSize;
+    _notifyClipListeners();
+  }
+
   void addClipListener(void Function(int bullets) listener) =>
       _clipListeners.add(listener);
 

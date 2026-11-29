@@ -4,7 +4,9 @@ import 'dart:ui';
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/borderable.dart';
 import 'package:simple_western/behavioral/footprint.dart';
+import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/outside_shade.dart';
 import 'package:simple_western/interface/player_bars.dart';
@@ -23,8 +25,6 @@ class Battle extends PositionComponent with Borderable {
 
   /// Share of the width between a team and its wall.
   static const _teamColumn = .3;
-
-  static const _plantsInside = 6;
 
   /// Room around each plant and each piece of cover. Twice it is more than
   /// a player is tall, so a bush can't close a way between them.
@@ -48,16 +48,32 @@ class Battle extends PositionComponent with Borderable {
   /// Above everything in the arena, so the scenery outside darkens too.
   static const _shadePriority = 1 << 20;
 
+  /// Room kept between restored cover and anyone standing by its spot.
+  static const _restoreRoom = 2.0;
+
+  /// How long a fallen bandit lies before it blinks out, and how.
+  static const _fallenLieTime = 2.0;
+  static const _blinkTime = .12;
+  static const _blinks = 8;
+
   final Set<Player> _leftTeam;
   final Set<Player> _rightTeam;
+  final BattleMap _map;
   final Random _random = Random();
+
+  /// Each piece of the map's cover, where it stands and what stands there
+  /// now: null once bullets broke it.
+  final List<(CommonObjectAsset, Vector2, CommonObject?)> _cover = [];
 
   /// The props inside the arena, which turn see-through over a player
   /// behind them.
   final List<Scenery> _props = [];
 
-  Battle(this._leftTeam, this._rightTeam, Vector2 size, Vector2 position)
+  Battle(this._leftTeam, this._rightTeam, this._map, Vector2 size,
+      Vector2 position)
       : super(size: size, position: position, anchor: Anchor.topCenter);
+
+  BattleMap get map => _map;
 
   /// Where the player in [row] of the left or the right team stands at the
   /// start, in an arena [width] wide.
@@ -77,10 +93,10 @@ class Battle extends PositionComponent with Borderable {
     _placeTeam(_leftTeam, _Side.left);
     _placeTeam(_rightTeam, _Side.right);
 
-    final map = BattleMap.all[_random.nextInt(BattleMap.all.length)];
-    final cover = [
-      for (final (kind, position) in map.layout(size.x)) _solid(position, kind),
-    ];
+    for (final (kind, position) in _map.layout(size.x)) {
+      _cover.add((kind, position, _solid(position, kind)));
+    }
+    final cover = [for (final (_, _, piece) in _cover) piece!];
     final plants = _plantsAround(cover).toList();
     _props.addAll([...cover, ...plants]);
 
@@ -113,6 +129,78 @@ class Battle extends PositionComponent with Borderable {
     super.update(dt);
   }
 
+  /// Brings [player] into the right team in the middle of a fight, at
+  /// [at], which may be past a wall: from there the player can only walk
+  /// in.
+  void bringIn(Player player, Vector2 at) {
+    if (at.x > size.x / 2) {
+      player.turnLeft();
+    }
+    player
+      ..position = at
+      ..add(PlayerBars(player));
+    _rightTeam.add(player);
+    add(player);
+  }
+
+  /// Takes a [fallen] player of the right team away: it lies a moment,
+  /// blinks and is gone, so the arena doesn't fill up with bodies.
+  void clearAway(Player fallen) {
+    var blinks = 0;
+    fallen.add(TimerComponent(
+      period: _fallenLieTime,
+      removeOnFinish: true,
+      onTick: () => fallen.add(TimerComponent(
+        period: _blinkTime,
+        repeat: true,
+        onTick: () {
+          fallen.isVisible = !fallen.isVisible;
+          if (++blinks >= _blinks) {
+            _rightTeam.remove(fallen);
+            fallen.removeFromParent();
+          }
+        },
+      )),
+    ));
+  }
+
+  /// Puts back the cover bullets broke, in a puff of dust, where nobody
+  /// stands in the way. The wreck it left goes.
+  void restoreCover() {
+    final living = [
+      for (final player in [..._leftTeam, ..._rightTeam])
+        if (!player.eliminated) player.footprint,
+    ];
+    for (var i = 0; i < _cover.length; i++) {
+      final (kind, position, piece) = _cover[i];
+      if (piece != null && !piece.isRemoved) {
+        continue;
+      }
+      final spot = _footprint(position, kind);
+      if (living.any(spot.inflate(_restoreRoom).overlaps)) {
+        continue;
+      }
+
+      for (final wreck in children.whereType<GroundDecal>().toList()) {
+        if (wreck.asset == null &&
+            (wreck.position.toOffset() & wreck.size.toSize()).overlaps(spot)) {
+          wreck.removeFromParent();
+        }
+      }
+      final restored = _solid(position, kind);
+      _cover[i] = (kind, position, restored);
+      _props.add(restored);
+      addAll([
+        restored,
+        PixelEffects.dust(Vector2(spot.center.dx, spot.bottom),
+            // In front of the restored piece, which sorts by its bottom.
+            priority: Prioritized.topPriority + spot.bottom.toInt() + 1,
+            count: 8,
+            spread: spot.width / 2),
+      ]);
+    }
+  }
+
   void _placeTeam(Set<Player> team, _Side side) {
     var row = 0;
     for (final player in team) {
@@ -139,9 +227,11 @@ class Battle extends PositionComponent with Borderable {
     ];
     var placed = 0;
 
-    for (var attempt = 0; placed < _plantsInside && attempt < 50; attempt++) {
-      final kind =
-          CommonObjectAsset.randomOf(CommonObjectAsset.plants, _random);
+    final setting = _map.setting;
+    for (var attempt = 0;
+        placed < setting.plantCount && attempt < 50;
+        attempt++) {
+      final kind = CommonObjectAsset.randomOf(setting.plants, _random);
       final position = Vector2(
         _random.nextDouble() * (size.x - kind.hitbox.$1),
         _random.nextDouble() * (size.y - kind.hitbox.$2),
@@ -186,11 +276,19 @@ class Battle extends PositionComponent with Borderable {
     }
   }
 
-  /// Props of every kind outside a wall, to frame the arena.
+  /// Props outside a wall, to frame the arena: where the map's setting puts
+  /// them, or else of its kinds scattered at random.
   Iterable<Scenery> _sceneryOutside(_Side side) sync* {
+    for (final (kind, out, y) in _map.setting.frame) {
+      final x = side == _Side.left ? -out - kind.hitbox.$1 : size.x + out;
+      yield Scenery(Vector2(x, y), kind);
+    }
+    if (_map.setting.frame.isNotEmpty) {
+      return;
+    }
+
     for (var i = 0; i < _sceneryPerSide; i++) {
-      final kind =
-          CommonObjectAsset.randomOf(CommonObjectAsset.values, _random);
+      final kind = CommonObjectAsset.randomOf(_map.setting.outside, _random);
       final distance =
           _sceneryNear + _random.nextDouble() * (_sceneryFar - _sceneryNear);
       final x =
