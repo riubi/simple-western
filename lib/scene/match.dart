@@ -1,16 +1,14 @@
 import 'dart:math';
-import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:simple_western/entity/player.dart';
-import 'package:simple_western/interface/mirrored_background.dart';
+import 'package:simple_western/interface/tiled_background.dart';
 import 'package:simple_western/scene/battle.dart';
 import 'package:simple_western/scene/sky.dart';
 
-/// One round: the sky, the land and the arena with both teams.
+/// One round: the sky, the ground and the arena with both teams.
 class Match extends PositionComponent with HasGameReference, HasTimeScale {
-  static const _landAsset = 'backgrounds/land-bg.png';
-  static const _bgColor = Color.fromRGBO(194, 142, 50, 1);
+  static const _groundAsset = 'backgrounds/ground.png';
   static const _finishDelay = 1.0;
 
   /// How far, in screen pixels, and for how long, in real seconds, the
@@ -69,22 +67,17 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
 
   @override
   Future<void> onLoad() async {
-    final land = MirroredBackground(
-      await Sprite.load(_landAsset),
-      anchor: Anchor.topCenter,
-      position: battlePosition,
-    );
-
     _fitTo(game.size);
 
-    await addAll([land, _sky, _battle]);
+    // The ground goes over the bottom of the sun setting behind the horizon.
+    await addAll([
+      _sky,
+      TiledBackground(_groundAsset, TileSpread.downwards,
+          position: battlePosition),
+      _battle,
+    ]);
 
     await super.onLoad();
-  }
-
-  @override
-  void render(Canvas canvas) {
-    super.render(canvas..drawColor(_bgColor, BlendMode.src));
   }
 
   /// [dt] is slowed down by [timeScale] like the rest of the match, while

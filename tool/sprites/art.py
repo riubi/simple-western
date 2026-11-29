@@ -58,10 +58,10 @@ HEADS = {
         "....kHHHHHHk....",
         "....khhhhhhk....",
         ".kkkHHHHHHHHkkk.",
-        "....kskSSSSk....",
-        "....kSkSSSSSk...",
-        "....kSSFFFFSk...",
-        ".....kkSSSSk....",
+        "....kFssFFsk....",
+        "....kFSSSkSSk...",
+        "....kFSSFFFFk...",
+        ".....kkSFSFk....",
     ],
     'bandit': [
         "......kkkkk.....",
@@ -390,10 +390,11 @@ PALETTES = {
         B='2A1E1A', Y='B8B8B8', G='8C9AA6', g='4F5A63', w='6A3D3B',
         P='2F6383', p='21476A', O='6A3D3B', o='3E2422', A='6B2E3E',
     ),
-    # A lawman: cream hat, grey moustache, black vest with a gold star.
+    # An old lawman: cream hat, grey hair, a drooping grey moustache and a
+    # bushy brow, black vest with a gold star.
     'sheriff': dict(
         _COMMON, k='241A14', H='D9C08C', h='8A6A3A', S='E8C6AF', s='B98A6E',
-        F='9A9A9A', C='EFEDE6', c='BDB8AC', V='2B2A2E', v='1A191C',
+        F='BDBAB4', C='EFEDE6', c='BDB8AC', V='2B2A2E', v='1A191C',
         B='3B2A1E', Y='F2C94C', G='B4BAC4', g='5E6270', w='7A4A26',
         P='6E6A64', p='4E4A45', O='2B2018', o='161010', A='F2C94C',
     ),
