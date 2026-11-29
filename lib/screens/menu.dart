@@ -85,7 +85,9 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
 
   @override
   bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
-    if (keysPressed.contains(LogicalKeyboardKey.escape)) {
+    // A held key repeats as KeyRepeatEvent: toggle once, on the press itself.
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
       togglePause();
     }
     return true;
