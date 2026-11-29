@@ -6,7 +6,7 @@ import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
-import 'package:simple_western/screens/widgets/game_text.dart';
+import 'package:simple_western/screens/widgets/mode_switch.dart';
 import 'package:simple_western/screens/widgets/roster_panel.dart';
 
 /// The local game setup: every local game is put together here, the same
@@ -70,20 +70,7 @@ class _PlayMenuState extends State<PlayMenu> {
       title: 'PLAY',
       audio: widget.audio,
       content: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TapText('< ', onTap: _toggleMode),
-            GameText(_survival ? 'SURVIVAL' : 'DUEL', isTitle: true),
-            TapText(' >', onTap: _toggleMode),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (_survival)
-          const GameText('Bandits come in waves,\nharder every time.',
-              fontSize: 14, align: TextAlign.center)
-        else
-          const GameText('Last team standing wins.', fontSize: 14),
+        ModeSwitch(survival: _survival, onToggle: _toggleMode),
         const SizedBox(height: 16),
         RosterPanel(
           roster: _setup.roster,
