@@ -5,8 +5,7 @@ import 'package:simple_western/online/peer_transport.dart';
 
 /// One device's place in the online star. The host holds a channel to every
 /// guest and relays their gameplay messages between them; a guest holds its
-/// one channel to the host. Either way the session hands the decoded
-/// messages to [onMessage] and sends this device's own through [send].
+/// one channel to the host.
 class OnlineSession {
   final HostTransport? _host;
   final PeerTransport? _guest;
@@ -48,7 +47,7 @@ class OnlineSession {
     transport.onClose = () => onClosed?.call();
   }
 
-  /// Where the decoded messages go: the lobby first, the match once it
+  /// The decoded messages: the lobby takes them first, the match once it
   /// starts. The host's guests' messages arrive here too, already relayed
   /// to the other guests.
   void Function(OnlineMessage message)? onMessage;
@@ -57,18 +56,15 @@ class OnlineSession {
   void Function(int id)? onPeerOpen;
   void Function(int id)? onPeerClose;
 
-  /// Guest only: the channel to the host closed, so the game is over.
+  /// Guest only: the channel to the host closed.
   void Function()? onClosed;
 
   bool get isHost => _host != null;
 
-  /// This device's driver tag in the roster: [MatchSetup.hostDriver] for
-  /// the host, the peer id the host told the guest otherwise. Empty until
-  /// the hello arrives.
+  /// This device's driver tag in the roster. Empty until the hello arrives.
   String get myDriver => _myDriver;
 
-  /// Sends an encoded message: the host to every guest, a guest to the
-  /// host.
+  /// The host sends to every guest, a guest to the host.
   void send(String encoded) {
     final host = _host;
     if (host != null) {
@@ -80,7 +76,7 @@ class OnlineSession {
     }
   }
 
-  /// Host only: sends an encoded message to one guest.
+  /// Host only.
   void sendTo(int id, String encoded) => _host?.sendTo(id, encoded);
 
   void close() {

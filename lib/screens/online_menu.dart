@@ -14,29 +14,12 @@ import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 import 'package:simple_western/screens/widgets/roster_panel.dart';
 
-enum _Step {
-  /// Choosing between hosting and joining.
-  pick,
-
-  /// The host's lobby: the roster fills as guests answer the invites.
-  hosting,
-
-  /// Waiting for the host's code to be pasted.
-  joining,
-
-  /// The answer code is shown; the match starts when the host starts it.
-  joined,
-}
+enum _Step { pick, hosting, joining, joined }
 
 /// The online game lobby. There is no server: the players swap the codes
-/// shown here by hand (a messenger, a call), and the browsers connect to
-/// each other directly. The host is the centre of the star: every guest
-/// swaps codes with it alone, and it relays the gameplay messages between
-/// the guests.
-///
-/// Hosting shows the roster and an invite code per guest; joining takes
-/// the host's code and shows the answer to send back. Either way [onStart]
-/// fires when the host starts the match.
+/// shown here by hand, and the browsers connect to each other directly.
+/// The host is the centre of the star: every guest swaps codes with it
+/// alone, and it relays the gameplay messages between the guests.
 class OnlineMenu extends StatefulWidget {
   final void Function(OnlineSession session, MatchSetup setup) onStart;
   final VoidCallback onBack;
@@ -57,19 +40,17 @@ class _OnlineMenuState extends State<OnlineMenu> {
   /// Which guest holds which roster entry, so a leaving guest's slot goes.
   final Map<int, int> _peerEntries = {};
 
-  /// The invite waiting for its answer, if any: one at a time.
+  /// One invite at a time.
   int? _invitingId;
 
   MatchSetup _setup = const MatchSetup(seed: 0, roster: []);
   _Step _step = _Step.pick;
 
-  /// The code this side made, to send to the other player.
   String? _ownCode;
   String? _error;
   bool _busy = false;
 
-  /// Whether the session went on to a started match: the lobby goes away
-  /// when the match starts, but the channels stay.
+  /// The lobby goes away when the match starts, but the channels stay.
   bool _started = false;
 
   final _codeInput = TextEditingController();
@@ -131,7 +112,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
     try {
       await _hostTransport!
           .accept(_invitingId!, OnlineCode.decode(_codeInput.text));
-      // The channel opens on its own now, and onPeerOpen fills the slot.
+      // onPeerOpen fills the slot when the channel opens.
       if (!mounted) return;
       setState(() => _busy = false);
     } on FormatException {
@@ -349,7 +330,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
   void _addBot() => _edit((setup) => setup.added(MatchSetup.botDriver));
 }
 
-/// A shown code, selectable for copying and with a copy button.
+/// A shown code, selectable and with a copy button.
 class _CodeBox extends StatelessWidget {
   final String code;
 
@@ -380,7 +361,6 @@ class _CodeBox extends StatelessWidget {
       );
 }
 
-/// A field to paste the other player's code into.
 class _CodeField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;

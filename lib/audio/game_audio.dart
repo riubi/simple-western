@@ -4,20 +4,22 @@ import 'dart:math';
 import 'package:flame_audio/flame_audio.dart';
 import 'package:flutter/foundation.dart';
 
-/// Short sound effects, played through pre-created audio pools.
+/// Short sound effects, played through pre-created audio pools, each with
+/// its own loudness.
 enum Sound {
-  shot1('bullet-1.mp3'),
-  shot2('bullet-2.mp3'),
-  shot3('bullet-3.mp3'),
-  shot4('bullet-4.mp3'),
-  hit('bullet-delivery.mp3'),
-  reload('gun-reload.mp3'),
-  emptyClip('gun-empty-clip.mp3'),
-  death('man-death.mp3');
+  shot1('bullet-1.mp3', .7),
+  shot2('bullet-2.mp3', .7),
+  shot3('bullet-3.mp3', .7),
+  shot4('bullet-4.mp3', .85),
+  hit('bullet-delivery.mp3', .75),
+  reload('gun-reload.mp3', .45),
+  emptyClip('gun-empty-clip.mp3', .55),
+  death('man-death.mp3', .9);
 
-  const Sound(this.file);
+  const Sound(this.file, this.volume);
 
   final String file;
+  final double volume;
 
   /// Shot samples. The last one is the main shot sound.
   static const shots = [shot1, shot2, shot3, shot4];
@@ -25,9 +27,9 @@ enum Sound {
 
 /// Background music tracks.
 enum Music {
-  intro('intro.mp3', .55),
-  lobby('lobby.mp3', .28),
-  match('match.mp3', .30);
+  intro('intro.mp3', .4),
+  lobby('lobby.mp3', .22),
+  match('match.mp3', .25);
 
   const Music(this.file, this.volume);
 
@@ -35,25 +37,25 @@ enum Music {
   final double volume;
 }
 
-/// Plays music and sound effects. The game owns a single instance.
+/// Plays music and sound effects. The game owns a single instance. Music
+/// and effects switch on and off separately.
 class GameAudio {
-  static const _effectsVolume = .65;
   static const _minPoolPlayers = 2;
   static const _maxPoolPlayers = 5;
 
   final Random _random;
   final Map<Sound, AudioPool> _pools = {};
-  bool _enabled = true;
+  bool _soundEnabled = true;
+  bool _musicEnabled = true;
 
-  /// The last music asked for, so turning the sound back on can resume it.
+  /// The last music asked for, so turning it back on can resume it.
   Music? _music;
 
   GameAudio({Random? random}) : _random = random ?? Random();
 
-  bool get isEnabled => _enabled;
+  bool get isSoundEnabled => _soundEnabled;
+  bool get isMusicEnabled => _musicEnabled;
 
-  /// Loads every file and creates a pool per sound effect.
-  ///
   /// Never throws: the game runs silently if audio is unavailable. Effects
   /// requested before this completes are skipped.
   Future<void> preload() async {
@@ -69,16 +71,17 @@ class GameAudio {
     await Future.wait([for (final sound in Sound.values) _createPool(sound)]);
   }
 
-  void play(Sound sound) {
+  /// Plays [sound], quieter with [volume] as a share of its own.
+  void play(Sound sound, {double volume = 1}) {
     final pool = _pools[sound];
-    if (!_enabled || pool == null) {
+    if (!_soundEnabled || pool == null) {
       return;
     }
 
-    unawaited(pool.start(volume: _effectsVolume));
+    unawaited(pool.start(volume: sound.volume * volume));
   }
 
-  /// Plays a shot: mostly the main sample, sometimes one of the others.
+  /// Mostly the main sample, sometimes one of the others.
   void playShot() {
     final roll = _random.nextInt(Sound.shots.length * 2);
     play(Sound.shots[min(roll, Sound.shots.length - 1)]);
@@ -86,7 +89,7 @@ class GameAudio {
 
   void playMusic(Music track) {
     _music = track;
-    if (!_enabled) {
+    if (!_musicEnabled) {
       return;
     }
 
@@ -109,9 +112,11 @@ class GameAudio {
     }
   }
 
-  void toggle() {
-    _enabled = !_enabled;
-    if (!_enabled) {
+  void toggleSound() => _soundEnabled = !_soundEnabled;
+
+  void toggleMusic() {
+    _musicEnabled = !_musicEnabled;
+    if (!_musicEnabled) {
       unawaited(FlameAudio.bgm.stop());
       return;
     }

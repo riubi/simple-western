@@ -33,8 +33,8 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   Match? _match;
   TouchControls? _touchControls;
 
-  /// The online game this device is in, if any. It stays open between the
-  /// rounds, so a rematch doesn't swap the codes again.
+  /// The online session stays open between rounds, so a rematch doesn't
+  /// swap the codes again.
   OnlineSession? _session;
   MatchSetup? _onlineSetup;
   final Map<int, NetDriver> _drivers = {};
@@ -116,17 +116,14 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     audio.playMusic(Music.match);
   }
 
-  /// Starts an offline match from the setup the custom lobby put together:
-  /// one or two people on this device, the rest bots.
+  /// Starts an offline match from the setup the play menu put together.
   void startCustomMatch(MatchSetup setup) {
     stopMatch();
     _startSetup(setup, myDriver: MatchSetup.hostDriver);
     _menu.rematch = () => startCustomMatch(setup.withSeed(_newSeed()));
   }
 
-  /// Starts an online match from the setup the host put together. [session]
-  /// is the open star this device is in; it stays open when the match ends,
-  /// so the host's rematch starts the next round over the same channels.
+  /// Starts an online match from the setup the host put together.
   void startOnlineMatch(OnlineSession session, MatchSetup setup) {
     _teardownMatch();
     _session = session;
@@ -146,8 +143,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     focusNode.requestFocus();
   }
 
-  /// The host's rematch: the same roster on a fresh arena, over the same
-  /// channels.
+  /// The same roster on a fresh arena, over the same channels.
   void _rematchOnline() {
     final (session, setup) = (_session, _onlineSetup);
     if (session == null || setup == null) {
@@ -159,7 +155,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     _restartOnlineRound(next);
   }
 
-  /// Builds the next round over the open session, on this device from the
+  /// Builds the next round over the open session: on this device from the
   /// host's rematch, or on a guest's from its message.
   void _restartOnlineRound(MatchSetup setup) {
     final session = _session;
@@ -189,8 +185,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       }
     };
     session.onClosed = () {
-      // Guest only: the host is gone, so the game is. Whatever was on
-      // screen, back to the lobby.
+      // Guest only: the host is gone, so the game is.
       if (_session == session) {
         _menu.openLobby();
       }
@@ -198,8 +193,8 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   }
 
   /// Builds a match from a roster: the fighters this device drives get the
-  /// keyboard or the touch controls, the host's bots run here or there, and
-  /// the rest are figures the other devices drive.
+  /// keyboard or the touch controls, the rest are figures the other devices
+  /// drive.
   void _startSetup(MatchSetup setup,
       {required String myDriver, OnlineSession? session}) {
     final isHost = session?.isHost ?? true;
@@ -283,8 +278,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       ..rematch = null;
   }
 
-  /// Removes the match and its controls, but keeps the online session: a
-  /// rematch plays over the same channels.
+  /// Removes the match and its controls, but keeps the online session.
   void _teardownMatch() {
     _match?.removeFromParent();
     _touchControls?.removeFromParent();
@@ -297,7 +291,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   }
 
   static KeyBindingSet _keySetFor(int localHuman) =>
-      localHuman == 1 ? KeyBindingSet.wasd() : KeyBindingSet.arrows();
+      KeyBindingSet.forLocal(localHuman);
 
   static int _newSeed() => Random().nextInt(1 << 31);
 
@@ -308,8 +302,8 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
   /// How the finished game went for the people on this device.
   String _resultTitle() {
+    // The waves never run out; falling is the only way a survival ends.
     if (_survival != null) {
-      // The waves never run out; falling is the only way it ends.
       return 'GAME OVER';
     }
 

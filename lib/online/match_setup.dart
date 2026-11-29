@@ -11,9 +11,8 @@ class RosterEntry {
   /// 0 is the left team, 1 the right one.
   final int team;
 
-  /// [MatchSetup.hostDriver] for the device the game is hosted on (offline,
-  /// the only device), [MatchSetup.botDriver] for a bot the host runs, or
-  /// a guest's peer id as a string.
+  /// [MatchSetup.hostDriver], [MatchSetup.botDriver], or a guest's peer id
+  /// as a string.
   final String driver;
 
   const RosterEntry({
@@ -78,7 +77,6 @@ class MatchSetup {
     final taken = {for (final entry in roster) entry.fighter};
     return Fighter.values.firstWhere((fighter) => !taken.contains(fighter),
         orElse: () {
-      // Everyone is taken: pick the rarest, so the teams still mix.
       return Fighter.values.reduce((a, b) =>
           roster.where((e) => e.fighter == a).length <=
                   roster.where((e) => e.fighter == b).length
@@ -89,12 +87,10 @@ class MatchSetup {
 
   int _nextId() => roster.isEmpty
       ? 0
-      : roster.map((entry) => entry.id).reduce((a, b) => a > b ? a : b) + 1;
+      : roster.map((e) => e.id).reduce((a, b) => a > b ? a : b) + 1;
 
   /// Adds a fighter for [driver] to the smaller team, or to the other one
-  /// when it is full. Offline the driver is [hostDriver] for a second
-  /// player on the keyboard or [botDriver]; online the host passes the
-  /// guest's peer id as a string.
+  /// when it is full.
   MatchSetup added(String driver, {int? team}) {
     if (isFull) {
       return this;
@@ -126,7 +122,6 @@ class MatchSetup {
         ],
       );
 
-  /// The next look for the fighter [id], wrapping around.
   MatchSetup cycledFighter(int id) => MatchSetup(
         seed: seed,
         roster: [
@@ -157,7 +152,6 @@ class MatchSetup {
         ],
       );
 
-  /// The same fighters on a fresh arena: a rematch.
   MatchSetup withSeed(int seed) => MatchSetup(seed: seed, roster: roster);
 
   Map<String, dynamic> toJson() => {

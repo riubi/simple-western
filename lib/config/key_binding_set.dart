@@ -6,6 +6,12 @@ class KeyBindingSet {
 
   KeyBindingSet(this.mapToState);
 
+  /// Menu names of the sets people on one keyboard play with, in hand-out
+  /// order.
+  static const localLabels = ['WASD', 'ARROWS'];
+
+  static KeyBindingSet forLocal(int ordinal) => [wasd(), arrows()][ordinal - 1];
+
   static KeyBindingSet none() {
     return KeyBindingSet({});
   }

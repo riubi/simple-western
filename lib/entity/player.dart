@@ -87,12 +87,10 @@ class Player extends PositionComponent
   final String label;
 
   /// Whether another device drives this player in an online game. Its hits
-  /// count only there; its owner reports its hit points, its place and its
-  /// bullets, and this screen only shows them.
+  /// count only there; this screen only shows what the owner reports.
   final bool isRemote;
 
-  /// Fires when a bullet leaves the muzzle, on the owner's screen only:
-  /// online, the reporter turns it into a shoot message.
+  /// Fires when a bullet leaves the muzzle, on the owner's screen only.
   void Function(Vector2 muzzle, double direction)? onShot;
 
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
@@ -125,8 +123,6 @@ class Player extends PositionComponent
   @override
   int get maxHp => _maxHp;
 
-  /// A remote player's place interpolates between its owner's snapshots
-  /// instead of walking from the states they hold.
   @override
   bool get isExternallyDriven => isRemote;
 
@@ -192,8 +188,7 @@ class Player extends PositionComponent
       sayPhrase(_helloPhrases[Random().nextInt(_helloPhrases.length)]);
 
   void _shoot() {
-    // A remote figure's bullets come with the owner's shoot messages; its
-    // animation still plays, so all that happens here is visual.
+    // A remote figure's bullets come with the owner's shoot messages.
     if (isRemote) {
       return;
     }
@@ -206,9 +201,7 @@ class Player extends PositionComponent
     fireBullet(_pointAhead(_muzzleReach, _muzzleHeight), facing);
   }
 
-  /// Fires a bullet from [muzzle] in [direction] (1 right, -1 left): the
-  /// shooting animation calls it on the owner's screen, the owner's shoot
-  /// message on every other.
+  /// Fires a bullet from [muzzle] in [direction] (1 right, -1 left).
   void fireBullet(Vector2 muzzle, double direction) {
     game.audio.playShot();
 
