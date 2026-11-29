@@ -21,8 +21,8 @@ mixin Controllable on PositionComponent implements KeyboardHandler {
 
   PositionComponent get animation;
 
-  /// Whether something else, the network for one, moves the component:
-  /// [update] then only updates the children, and [pace] is theirs to set.
+  /// Whether something else, the network for one, moves the component and
+  /// sets its [pace].
   bool get isExternallyDriven => false;
 
   void initControl(

@@ -58,23 +58,20 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   bool _guideSeen = false;
   bool _canPause = false;
 
-  /// Whether the pause menu stops the game. An online match can't pause:
-  /// the other players play on.
+  /// An online match can't pause: the other players play on.
   bool pauseStopsEngine = true;
 
-  /// Restarts the finished game as it was. Set by the app for every game
-  /// but an online guest's, where the host restarts the rounds.
+  /// Restarts the finished game as it was. Null for an online guest: the
+  /// host restarts the rounds.
   void Function()? rematch;
 
-  /// Whether the finished game is an online one this device doesn't host:
-  /// the game over menu waits for the host instead of offering a rematch.
+  /// The game over menu waits for the host instead of offering a rematch.
   bool waitingForHost = false;
 
-  /// Whether the running game is an online one: its menus don't offer the
-  /// offline games, which would quietly drop the session.
+  /// An online game's menus don't offer the offline games, which would
+  /// quietly drop the session.
   bool inOnlineGame = false;
 
-  /// How the finished game went, shown on the game over screen.
   String _gameOverTitle = 'Game Over';
   String? _gameOverSubtitle;
 
@@ -283,8 +280,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         title: 'OPTIONS',
         audio: _audio,
         buttons: {
-          _audio.isEnabled ? 'DISABLE AUDIO' : 'ENABLE AUDIO': () {
-            _audio.toggle();
+          _audio.isMusicEnabled ? 'MUSIC: ON' : 'MUSIC: OFF': () {
+            _audio.toggleMusic();
+            _openOverlay(_options);
+          },
+          _audio.isSoundEnabled ? 'SOUND: ON' : 'SOUND: OFF': () {
+            _audio.toggleSound();
             _openOverlay(_options);
           },
           'BACK': () => _openOverlay(_lobby),

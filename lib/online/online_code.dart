@@ -1,14 +1,12 @@
 import 'dart:convert';
 
-/// The codes the players swap by hand to connect: a session description
-/// with the ICE candidates gathered into it. The host makes one per guest;
-/// the setup and the arena seed travel later, in the start message.
+/// The codes the players swap by hand instead of signaling: a session
+/// description with the ICE candidates gathered into it.
 class OnlineCode {
   static String encode(String sdp) =>
       base64Url.encode(utf8.encode(jsonEncode({'v': 1, 'sdp': sdp})));
 
-  /// Reads a code back. Throws [FormatException] on anything that is not
-  /// a code this game made.
+  /// Throws [FormatException] on anything that is not a code this game made.
   static String decode(String code) {
     try {
       final decoded = jsonDecode(utf8.decode(base64Url.decode(code.trim())));

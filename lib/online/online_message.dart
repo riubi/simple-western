@@ -16,10 +16,7 @@ sealed class OnlineMessage {
   static const _start = 'go';
   static const _rematch = 're';
 
-  /// A player's place and held states, packed together so they never apply
-  /// apart. Sent twenty times a second; the far side interpolates between
-  /// the snapshots. The states are sorted, so the same ones encode to the
-  /// same message.
+  /// States are sorted, so the same ones encode to the same bytes.
   static String encodeSnapshot(
           int player, double x, double y, Set<ObjectState> states) =>
       jsonEncode({
@@ -30,14 +27,10 @@ sealed class OnlineMessage {
         'v': sortedStates(states),
       });
 
-  /// The state names, in a stable order.
   static List<String> sortedStates(Set<ObjectState> states) =>
       [for (final state in states) state.name]..sort();
 
-  /// A bullet leaving the muzzle at (x, y), flying in [direction] (1 right,
-  /// -1 left). The owner reports where the bullet really left, so every
-  /// screen flies the same one rather than re-guessing it from the lagged
-  /// figure.
+  /// [direction] is 1 flying right, -1 left.
   static String encodeShoot(int player, double x, double y, double direction) =>
       jsonEncode({
         _type: _shoot,
@@ -47,8 +40,6 @@ sealed class OnlineMessage {
         'd': direction.round(),
       });
 
-  /// The owner's hit points for its player. A player is damaged only on its
-  /// owner's screen; the owner reports the result here.
   static String encodeHp(int player, int hp) =>
       jsonEncode({_type: _hp, 'i': player, 'v': hp});
 
@@ -57,23 +48,19 @@ sealed class OnlineMessage {
   static String encodeHello(int peerId) =>
       jsonEncode({_type: _hello, 'v': peerId});
 
-  /// The roster as the host edits it in the lobby, so the guests watch it
-  /// fill up.
   static String encodeRoster(List<RosterEntry> roster) => jsonEncode({
         _type: _roster,
         'v': [for (final entry in roster) entry.toJson()],
       });
 
-  /// The host starts the match: the setup everyone builds it from.
   static String encodeStart(MatchSetup setup) =>
       jsonEncode({_type: _start, ...setup.toJson()});
 
-  /// The host starts another round with the same roster on a fresh arena.
   static String encodeRematch(int seed) =>
       jsonEncode({_type: _rematch, 'v': seed});
 
-  /// Reads a message. Unknown or broken ones decode to null and are
-  /// ignored: a peer that fell behind a version shouldn't break the match.
+  /// Unknown or broken messages decode to null and are ignored: a peer that
+  /// fell behind a version shouldn't break the match.
   static OnlineMessage? decode(String text) {
     final Object? decoded;
     try {

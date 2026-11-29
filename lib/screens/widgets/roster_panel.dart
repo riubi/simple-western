@@ -3,10 +3,8 @@ import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 
-/// The roster of a game being put together: both teams and who drives every
-/// fighter. The host of an online game and anyone setting up a local one
-/// edit it through the callbacks; a joining guest gets it read-only, to
-/// watch the lobby fill up.
+/// The roster of a game being put together. Editable where the callbacks
+/// are given, read-only for a joining guest.
 class RosterPanel extends StatelessWidget {
   static const _fontSize = 14.0;
   static const _portraitSize = 28.0;
@@ -18,11 +16,11 @@ class RosterPanel extends StatelessWidget {
   /// This device's driver tag: its entries are marked as its own.
   final String myDriver;
 
-  /// The keys this device's players play with, first to last, shown at
-  /// their entries: WASD, arrows. Empty on a touch screen.
+  /// Shown at this device's entries, first player to last. Empty on a touch
+  /// screen.
   final List<String> localKeyHints;
 
-  /// The teams shown, left to right; a survival setup shows only its own.
+  /// A survival setup shows only its own team.
   final List<int> teams;
 
   final void Function(int id)? onCycleFighter;
@@ -46,7 +44,6 @@ class RosterPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The second entry one device drives reads as its second player.
     final seen = <String, int>{};
     String driverOf(RosterEntry entry) {
       final ordinal = seen[entry.driver] = (seen[entry.driver] ?? 0) + 1;
@@ -113,7 +110,7 @@ class RosterPanel extends StatelessWidget {
   }
 }
 
-/// The fighter's face: the first frame of its idle sheet, pixels unsmoothed.
+/// The first frame of the idle sheet, pixels unsmoothed.
 class _Portrait extends StatelessWidget {
   final Fighter fighter;
   final double size;

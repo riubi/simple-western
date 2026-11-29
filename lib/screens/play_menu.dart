@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:simple_western/audio/game_audio.dart';
+import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
@@ -12,7 +13,8 @@ import 'package:simple_western/screens/widgets/roster_panel.dart';
 /// way the online host gathers its roster. A duel edits both teams freely;
 /// a survival keeps only its own, the bandits come in waves.
 class PlayMenu extends StatefulWidget {
-  static const _keyHints = ['WASD', 'ARROWS'];
+  /// The slot the game is set up from; it can't be removed.
+  static const _starterId = 0;
 
   final bool isTouchDevice;
   final GameAudio audio;
@@ -40,7 +42,7 @@ class _PlayMenuState extends State<PlayMenu> {
     seed: Random().nextInt(1 << 31),
     roster: const [
       RosterEntry(
-          id: 0,
+          id: PlayMenu._starterId,
           fighter: Fighter.drifter,
           team: 0,
           driver: MatchSetup.hostDriver),
@@ -57,11 +59,13 @@ class _PlayMenuState extends State<PlayMenu> {
       .length;
 
   /// Two people can't share a phone screen.
-  bool get _canAddHuman => !widget.isTouchDevice && _humans < 2;
+  bool get _canAddHuman =>
+      !widget.isTouchDevice && _humans < KeyBindingSet.localLabels.length;
 
   @override
   Widget build(BuildContext context) {
-    final hints = widget.isTouchDevice ? const <String>[] : PlayMenu._keyHints;
+    final hints =
+        widget.isTouchDevice ? const <String>[] : KeyBindingSet.localLabels;
     return GameMenu(
       title: 'PLAY',
       audio: widget.audio,
@@ -92,13 +96,12 @@ class _PlayMenuState extends State<PlayMenu> {
           onMoveTeam:
               _survival ? null : (id) => _edit((s) => s.movedToOtherTeam(id)),
           onRemove: (id) => _edit((s) => s.removed(id)),
-          // The one starting the game stays in it.
-          canRemove: (entry) => entry.id != 0,
+          canRemove: (entry) => entry.id != PlayMenu._starterId,
         ),
       ],
       buttons: {
         if (_canAddHuman && (_survival || !_setup.isFull))
-          'ADD SECOND PLAYER': _addSecondPlayer,
+          'ADD 2P': _addSecondPlayer,
         if (!_survival && !_setup.isFull)
           'ADD BOT': () => _edit((s) => s.added(MatchSetup.botDriver)),
         if (_canStart) 'START': _start,
@@ -120,14 +123,12 @@ class _PlayMenuState extends State<PlayMenu> {
   void _toggleMode() => setState(() {
         _survival = !_survival;
         if (_survival) {
-          // Only the players' team survives the switch.
           _setup = MatchSetup(seed: _setup.seed, roster: [
             for (final entry in _setup.roster)
               if (entry.driver == MatchSetup.hostDriver)
                 entry.copyWith(team: 0),
           ]);
         } else if (_setup.fightersIn(1) == 0) {
-          // A duel needs an enemy: a bot rides in.
           _setup = _setup.added(MatchSetup.botDriver);
         }
       });

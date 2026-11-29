@@ -25,7 +25,9 @@ void main() {
     expect(() => audio.play(Sound.hit), returnsNormally);
   });
 
-  test('audio is on by default', () {
-    expect(GameAudio().isEnabled, isTrue);
+  test('music and sound are on by default', () {
+    final audio = GameAudio();
+    expect(audio.isMusicEnabled, isTrue);
+    expect(audio.isSoundEnabled, isTrue);
   });
 }

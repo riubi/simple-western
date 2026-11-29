@@ -8,14 +8,17 @@ import 'package:simple_western/screens/widgets/game_text.dart';
 /// the screen is too small for it. The buttons answer to the arrow keys and
 /// Enter as well as to taps and clicks.
 class GameMenu extends StatelessWidget {
-  /// The backdrop darkening under the menu.
   static const _dim = Color(0xB3000000);
-
-  /// The board's fill and frame.
   static const _board = Color(0xD91A0F08);
   static const _frame = Color(0xFF9C6B30);
   static const _frameWidth = 4.0;
   static const _boardPadding = 28.0;
+
+  /// The narrowest the board gets: slim menus keep the look of wide ones.
+  static const minWidth = 520.0;
+
+  /// The menu click's loudness, as a share of the empty-clip's own.
+  static const clickVolume = .5;
 
   final String? title;
   final Widget? header;
@@ -23,7 +26,7 @@ class GameMenu extends StatelessWidget {
   final Map<String, VoidCallback> buttons;
   final Alignment alignment;
 
-  /// Plays the click when a button fires; without it the menu is silent.
+  /// Without it the menu is silent.
   final GameAudio? audio;
 
   const GameMenu({
@@ -51,18 +54,21 @@ class GameMenu extends StatelessWidget {
                   color: _board,
                   border: Border.all(color: _frame, width: _frameWidth),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null) GameText(title!, isTitle: true),
-                    if (header != null) header!,
-                    ...content,
-                    if (buttons.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 20),
-                        child: _Buttons(buttons: buttons, audio: audio),
-                      ),
-                  ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: minWidth),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (title != null) GameText(title!, isTitle: true),
+                      if (header != null) header!,
+                      ...content,
+                      if (buttons.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 20),
+                          child: _Buttons(buttons: buttons, audio: audio),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -71,8 +77,8 @@ class GameMenu extends StatelessWidget {
       );
 }
 
-/// The button column of a [GameMenu]: one is always picked, the arrow keys
-/// move the pick and Enter fires it; the pointer picks and fires too.
+/// One button is always picked: the arrow keys move the pick and Enter
+/// fires it; the pointer picks and fires too.
 class _Buttons extends StatefulWidget {
   final Map<String, VoidCallback> buttons;
   final GameAudio? audio;
@@ -120,7 +126,7 @@ class _ButtonsState extends State<_Buttons> {
       });
 
   void _fire(VoidCallback action) {
-    widget.audio?.play(Sound.emptyClip);
+    widget.audio?.play(Sound.emptyClip, volume: GameMenu.clickVolume);
     action();
   }
 

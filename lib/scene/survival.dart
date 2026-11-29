@@ -76,8 +76,6 @@ class Survival extends Component with ParentIsA<Match> {
   /// Waves come for [_players], the left team of the match.
   Survival(this._players);
 
-  /// The wave being fought, and the bandits down so far: the game over
-  /// screen reads them when the players fall.
   int get wave => _wave;
   int get kills => _kills;
 

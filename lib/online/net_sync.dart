@@ -3,12 +3,10 @@ import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/online/online_message.dart';
 
-/// Reports a player this device drives to the others: a snapshot of its
-/// place and held states twenty times a second, its hit points whenever
-/// they change, and every bullet the moment it leaves.
+/// Reports a player this device drives to the others.
 class NetReporter extends Component {
   /// Snapshots per second. The far side interpolates between them, so more
-  /// would barely show; the limit spares the messages.
+  /// would barely show.
   static const _snapshotPeriod = 1 / 20;
 
   final Player _player;
@@ -16,7 +14,6 @@ class NetReporter extends Component {
   /// The player's roster id: the messages tag their player with it.
   final int _playerId;
 
-  /// How an encoded message reaches the others: the session's send.
   final void Function(String encoded) _send;
 
   double _sinceSnapshot = _snapshotPeriod;
@@ -37,11 +34,8 @@ class NetReporter extends Component {
     super.onRemove();
   }
 
-  /// The owner alone counts the player's hits; it reports what they left.
   void _reportHp(int hp) => _send(OnlineMessage.encodeHp(_playerId, hp));
 
-  /// The owner's bullets fly from where they really left; every other
-  /// screen flies the same bullet rather than re-guessing it.
   void _reportShot(Vector2 muzzle, double direction) => _send(
       OnlineMessage.encodeShoot(_playerId, muzzle.x, muzzle.y, direction));
 
@@ -74,8 +68,8 @@ class NetDriver extends Component {
   /// History kept for the interpolation, in seconds.
   static const _keep = 1.0;
 
-  /// The speed, in pixels a second, from which the figure counts as moving:
-  /// below it the interpolation's rounding would start the run animation.
+  /// Below this speed, pixels a second, the interpolation's rounding would
+  /// start the run animation.
   static const _runSpeed = 5.0;
 
   final Player _player;
@@ -144,8 +138,7 @@ class NetDriver extends Component {
     return (_snapshots.last, _snapshots.last);
   }
 
-  /// The owner's facing comes with the direction states: the figure doesn't
-  /// walk here, so it wouldn't turn on its own.
+  /// The figure doesn't walk here, so it wouldn't turn on its own.
   void _face(Set<ObjectState> states) {
     if (states.contains(ObjectState.left)) {
       _player.turnLeft();
