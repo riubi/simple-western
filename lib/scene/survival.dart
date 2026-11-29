@@ -10,6 +10,9 @@ import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/game_text_style.dart';
 import 'package:simple_western/interface/wave_score.dart';
+import 'package:simple_western/online/net_sync.dart';
+import 'package:simple_western/online/online_message.dart';
+import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/scene/match.dart';
 
 /// Bandits coming at the players in waves, each bigger and quicker than the
@@ -18,6 +21,11 @@ import 'package:simple_western/scene/match.dart';
 ///
 /// Added to a [Match], it brings the bandits into its arena, and shows the
 /// wave and the bandits down in a [WaveScore].
+///
+/// Online, only the host runs the waves: it streams its bandits like any
+/// player it drives, tells the guests when one comes in ([SpawnMessage]) and
+/// how the score stands ([WaveMessage]). A guest's survival only shows the
+/// score and breathes with the host's.
 class Survival extends Component with ParentIsA<Match> {
   /// How long before the first wave, and between a wave's last bandit
   /// falling and the next wave coming. The next wave is announced
@@ -57,8 +65,20 @@ class Survival extends Component with ParentIsA<Match> {
   static const _bannerGrowTime = .25;
   static const _bannerTime = 1.6;
 
+  /// The bandit ids start past any roster id, so the gameplay messages tag
+  /// a bandit like they tag a player.
+  static const _firstBanditId = 1000;
+
   final Set<Player> _players;
+
+  /// The fighters this device drives: only their owners heal them.
+  final List<Player> _localPlayers;
+
+  /// Null offline, where the one device is the host.
+  final OnlineSession? _session;
+
   final Random _random = Random();
+  int _nextBanditId = _firstBanditId;
 
   /// The wave coming or being fought, and how many of them are cleared.
   int _wave = 0;
@@ -73,11 +93,17 @@ class Survival extends Component with ParentIsA<Match> {
 
   final WaveScore _score = WaveScore();
 
-  /// Waves come for [_players], the left team of the match.
-  Survival(this._players);
+  /// Waves come for [players], the left team of the match.
+  Survival(Set<Player> players,
+      {OnlineSession? session, List<Player>? localPlayers})
+      : _players = players,
+        _session = session,
+        _localPlayers = localPlayers ?? players.toList();
 
   int get wave => _wave;
   int get kills => _kills;
+
+  bool get _isHost => _session?.isHost ?? true;
 
   /// How many bandits a [wave] has in all.
   static int waveSize(int wave) => wave + 1;
@@ -101,8 +127,12 @@ class Survival extends Component with ParentIsA<Match> {
     // the street, whatever the size of the screen.
     await parent.game.add(_score);
     _showScore();
-    _announceNextWave();
-    _after(_firstWaveDelay, _startWave);
+
+    // A guest's waves come with the host's messages.
+    if (_isHost) {
+      _announceNextWave();
+      _after(_firstWaveDelay, _startWave);
+    }
 
     await super.onLoad();
   }
@@ -164,8 +194,9 @@ class Survival extends Component with ParentIsA<Match> {
   }
 
   void _bringIn(Vector2 at) {
+    final fighter = _bandits[_random.nextInt(_bandits.length)];
     final bandit = Bot(
-      PlayerAnimationSet.of(_bandits[_random.nextInt(_bandits.length)]),
+      PlayerAnimationSet.of(fighter),
       targets: _players,
       // Slow to think, the bandits would walk up and down past the
       // players' line; they stop on it instead.
@@ -173,6 +204,15 @@ class Survival extends Component with ParentIsA<Match> {
           reactionTime: reactionTime(_wave), hp: _banditHp, stopsOnLine: true),
     );
     bandit.addEliminationListener(() => _onBanditDown(bandit));
+
+    // Online, the guests meet the bandit as a figure its snapshots drive.
+    final session = _session;
+    if (session != null) {
+      final id = _nextBanditId++;
+      bandit.add(NetReporter(bandit, id, session.send));
+      session.send(OnlineMessage.encodeSpawn(id, fighter, at.x, at.y));
+    }
+
     parent.bringIn(bandit, at);
   }
 
@@ -180,6 +220,7 @@ class Survival extends Component with ParentIsA<Match> {
     _kills++;
     _onField--;
     _showScore();
+    _session?.send(OnlineMessage.encodeWave(_wave, _kills));
     parent.battle.clearAway(bandit);
 
     if (_toCome == 0 && _onField == 0) {
@@ -196,7 +237,7 @@ class Survival extends Component with ParentIsA<Match> {
     _wavesCleared++;
     parent.slowDown();
     _after(_healDelay, () {
-      for (final player in _players) {
+      for (final player in _localPlayers) {
         player.heal(_heal);
         player.gun.refill();
       }
@@ -208,13 +249,40 @@ class Survival extends Component with ParentIsA<Match> {
     _after(_breather, _startWave);
   }
 
+  /// Guest only: takes the host's score. A wave past the current one was
+  /// just announced: the banner pops up and the players breathe.
+  void applyWave(WaveMessage message) {
+    if (_isHost) {
+      return;
+    }
+
+    if (message.wave > _wave) {
+      _wave = message.wave;
+      _announceWave(message.wave);
+      for (final player in _localPlayers) {
+        player.heal(_heal);
+        player.gun.refill();
+      }
+    }
+    _kills = message.kills;
+    _showScore();
+  }
+
   void _showScore() => _score.show(wave: max(_wave, 1), kills: _kills);
+
+  /// Announces the wave about to come, here and on the guests' screens. The
+  /// counter bumps with the banner, so every screen counts alike.
+  void _announceNextWave() {
+    _session?.send(OnlineMessage.encodeWave(_wave + 1, _kills));
+    _score.show(wave: _wave + 1, kills: _kills);
+    _announceWave(_wave + 1);
+  }
 
   /// Pops up the number of the wave about to come in the middle of the
   /// arena.
-  void _announceNextWave() {
+  void _announceWave(int wave) {
     final banner = TextComponent(
-      text: 'WAVE ${_wave + 1}',
+      text: 'WAVE $wave',
       anchor: Anchor.center,
       position: Vector2(0, Match.battlePosition.y + _bannerHeight),
       scale: Vector2.all(_bannerStartScale),

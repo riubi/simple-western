@@ -60,7 +60,11 @@ class MatchSetup {
   final int seed;
   final List<RosterEntry> roster;
 
-  const MatchSetup({required this.seed, required this.roster});
+  /// A survival puts everyone in one team; the bandits come in waves.
+  final bool survival;
+
+  const MatchSetup(
+      {required this.seed, required this.roster, this.survival = false});
 
   int fightersIn(int team) =>
       roster.where((entry) => entry.team == team).length;
@@ -102,6 +106,7 @@ class MatchSetup {
     }
     return MatchSetup(
       seed: seed,
+      survival: survival,
       roster: [
         ...roster,
         RosterEntry(
@@ -116,6 +121,7 @@ class MatchSetup {
 
   MatchSetup removed(int id) => MatchSetup(
         seed: seed,
+        survival: survival,
         roster: [
           for (final entry in roster)
             if (entry.id != id) entry
@@ -124,6 +130,7 @@ class MatchSetup {
 
   MatchSetup cycledFighter(int id) => MatchSetup(
         seed: seed,
+        survival: survival,
         roster: [
           for (final entry in roster)
             if (entry.id == id)
@@ -146,21 +153,25 @@ class MatchSetup {
 
   MatchSetup movedToTeam(int id, int team) => MatchSetup(
         seed: seed,
+        survival: survival,
         roster: [
           for (final entry in roster)
             if (entry.id == id) entry.copyWith(team: team) else entry,
         ],
       );
 
-  MatchSetup withSeed(int seed) => MatchSetup(seed: seed, roster: roster);
+  MatchSetup withSeed(int seed) =>
+      MatchSetup(seed: seed, roster: roster, survival: survival);
 
   Map<String, dynamic> toJson() => {
         'seed': seed,
+        'sv': survival,
         'r': [for (final entry in roster) entry.toJson()],
       };
 
   factory MatchSetup.fromJson(Map<String, dynamic> json) => MatchSetup(
         seed: (json['seed'] as num).toInt(),
+        survival: json['sv'] == true,
         roster: [
           for (final entry in json['r'] as List)
             RosterEntry.fromJson((entry as Map).cast<String, dynamic>()),

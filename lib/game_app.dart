@@ -181,6 +181,12 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
               ShootMessage(:final player) ||
               HpMessage(:final player):
           _drivers[player]?.apply(message);
+        // The survival's waves are the host's alone.
+        case SpawnMessage(:final id, :final fighter, :final x, :final y)
+            when !session.isHost:
+          _spawnRemoteBandit(id, fighter, x, y);
+        case WaveMessage() when !session.isHost:
+          _survival?.applyWave(message);
         default:
       }
     };
@@ -194,13 +200,15 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
   /// Builds a match from a roster: the fighters this device drives get the
   /// keyboard or the touch controls, the rest are figures the other devices
-  /// drive.
+  /// drive. A survival puts everyone in the left team; the host runs the
+  /// bandit waves for everyone.
   void _startSetup(MatchSetup setup,
       {required String myDriver, OnlineSession? session}) {
     final isHost = session?.isHost ?? true;
     final leftTeam = <Player>{};
     final rightTeam = <Player>{};
     var localHumans = 0;
+    final localPlayers = <Player>[];
     Player? firstLocal;
 
     // The bots come last: they aim at the enemy team, which has to be
@@ -219,6 +227,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
             _keySetFor(localHumans), PlayerAnimationSet.of(entry.fighter),
             label: '$localHumans');
         firstLocal ??= player;
+        localPlayers.add(player);
         if (session != null) {
           player.add(NetReporter(player, entry.id, session.send));
         }
@@ -231,7 +240,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         _drivers[entry.id] = driver;
         player.add(driver);
       }
-      (entry.team == 0 ? leftTeam : rightTeam).add(player);
+      (setup.survival || entry.team == 0 ? leftTeam : rightTeam).add(player);
     }
 
     for (final entry in botEntries) {
@@ -244,16 +253,22 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       (entry.team == 0 ? leftTeam : rightTeam).add(bot);
     }
 
+    final survival = setup.survival
+        ? Survival(leftTeam, session: session, localPlayers: localPlayers)
+        : null;
+
     final match = Match(
       leftTeam,
       rightTeam,
       onFinish: _onMatchFinished,
       sideReserve: isTouchDevice ? TouchControls.sideReserve : 0,
+      map: survival != null ? BattleMap.town : null,
       random: Random(setup.seed),
+      survival: survival,
     );
     _leftTeam = leftTeam;
     _rightTeam = rightTeam;
-    _survival = null;
+    _survival = survival;
     _match = match;
     add(match);
 
@@ -264,6 +279,27 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     }
 
     audio.playMusic(Music.match);
+  }
+
+  /// A survival bandit the host brought in, as a figure its messages drive.
+  void _spawnRemoteBandit(int id, Fighter fighter, double x, double y) {
+    final match = _match;
+    if (match == null || _drivers.containsKey(id)) {
+      return;
+    }
+
+    final bandit = Player(KeyBindingSet.none(), PlayerAnimationSet.of(fighter),
+        isRemote: true);
+    final driver = NetDriver(bandit);
+    _drivers[id] = driver;
+    bandit.add(driver);
+    // The host clears its bandit away when it falls; the reported death
+    // does the same here, so the arena doesn't fill up with bodies.
+    bandit.addEliminationListener(() {
+      _drivers.remove(id);
+      _match?.battle.clearAway(bandit);
+    });
+    match.bringIn(bandit, Vector2(x, y));
   }
 
   void stopMatch() {
