@@ -38,7 +38,10 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
   final Battle _battle;
   final Sky _sky;
   final Survival? _survival;
-  final Random _random = Random();
+
+  /// Given in an online duel, so both ends greet with the same phrase and
+  /// build the same arena.
+  final Random _random;
 
   bool _isFinished = false;
 
@@ -50,7 +53,8 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
 
   /// [sideReserve] is the width to keep free on both sides of the arena, for
   /// example for on-screen controls. Without a [map], one of the desert's is
-  /// picked at random. With [survival], the right team comes in waves.
+  /// picked at random. With [survival], the right team comes in waves. A
+  /// [random] is given in an online duel, so both ends build the same match.
   Match(
     this._leftTeam,
     this._rightTeam, {
@@ -58,12 +62,19 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
     double sideReserve = 0,
     BattleMap? map,
     Survival? survival,
+    Random? random,
   })  : _onFinish = onFinish,
         _sideReserve = sideReserve,
         _survival = survival,
+        _random = random ?? Random(),
         _sky = Sky()..position = battlePosition,
-        _battle = Battle(_leftTeam, _rightTeam, map ?? BattleMap.any(Random()),
-            battleSize, battlePosition),
+        _battle = Battle(
+            _leftTeam,
+            _rightTeam,
+            map ?? BattleMap.any(random ?? Random()),
+            battleSize,
+            battlePosition,
+            random: random),
         super(anchor: Anchor.topCenter) {
     final players = _leftTeam.union(_rightTeam).toList();
     players.forEach(_watch);
