@@ -1,3 +1,4 @@
+import 'package:flame/cache.dart';
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/behavioral/shadowable.dart';
@@ -88,6 +89,17 @@ class PlayerAnimation extends SpriteAnimationComponent
     return PlayerAction.walking;
   }
 
+  /// Bakes the shadows of all of [set]'s animations ahead, so a fighter's
+  /// first steps, or a fighter coming in mid-fight, don't hold up frames
+  /// baking them.
+  static Future<void> prepareShadows(
+      Images images, PlayerAnimationSet set) async {
+    for (final (asset, _) in set.all) {
+      Shadowable.prepare(
+          await images.load(asset), PlayerAnimationSet.size, defaultSize);
+    }
+  }
+
   @override
   Future<void> onLoad() async {
     _standing = await _loadAnimation(_set.standingData);
@@ -95,6 +107,8 @@ class PlayerAnimation extends SpriteAnimationComponent
     _death = await _loadAnimation(_set.deathData);
     _shooting = await _loadAnimation(_set.shootingData);
     _reloading = await _loadAnimation(_set.reloadData);
+
+    await prepareShadows(game.images, _set);
 
     animation = _standing;
 

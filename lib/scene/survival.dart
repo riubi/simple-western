@@ -8,6 +8,7 @@ import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
+import 'package:simple_western/entity/player_animation.dart';
 import 'package:simple_western/interface/game_text_style.dart';
 import 'package:simple_western/interface/wave_score.dart';
 import 'package:simple_western/online/net_sync.dart';
@@ -123,6 +124,13 @@ class Survival extends Component with ParentIsA<Match> {
 
   @override
   Future<void> onLoad() async {
+    // The bandits come in mid-fight: their shadows are baked now, so the
+    // first of each kind doesn't hold up the fight.
+    for (final fighter in _bandits) {
+      await PlayerAnimation.prepareShadows(
+          parent.game.images, PlayerAnimationSet.of(fighter));
+    }
+
     // On the screen rather than in the match, so it stays put and clear of
     // the street, whatever the size of the screen.
     await parent.game.add(_score);

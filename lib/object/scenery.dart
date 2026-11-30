@@ -62,6 +62,7 @@ class Scenery extends PositionComponent with Prioritized, Shadowable {
     size = Vector2(asset.hitbox.$1, asset.hitbox.$2);
     final sprite = await Sprite.load(asset.asset);
     final spriteSize = sprite.originalSize / 2;
+    Shadowable.prepare(sprite.image, sprite.srcSize, spriteSize);
     await add(_sprite = SpriteComponent(
       sprite: sprite,
       size: spriteSize,

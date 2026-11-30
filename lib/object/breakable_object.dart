@@ -1,6 +1,7 @@
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
 import 'package:simple_western/behavioral/damageable.dart';
+import 'package:simple_western/behavioral/shadowable.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/object/common_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
@@ -30,6 +31,13 @@ class BreakableObject extends CommonObject with Damageable {
     await super.onLoad();
     _damaged = await Sprite.load(asset.damagedAsset);
     _wreck = await Sprite.load(asset.wreckAsset);
+    // The battered sprite shows in the middle of a fight, too late to bake
+    // its shadow then.
+    final drawn = spriteComponent;
+    if (drawn != null) {
+      Shadowable.prepare(_damaged.image, _damaged.srcSize, drawn.size);
+    }
+
     addDamageListener(_showDamage);
   }
 

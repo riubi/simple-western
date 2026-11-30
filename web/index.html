@@ -172,6 +172,19 @@
     })();
   </script>
 
+  <script>
+    // The loader's animations would run behind the game for as long as the
+    // page is open, restyling and repainting it every frame: it goes as soon
+    // as the game draws its first frame over it.
+    window.addEventListener('flutter-first-frame', function () {
+      var loader = document.querySelector('.loader');
+      if (loader) {
+        loader.remove();
+      }
+    }, { once: true });
+  </script>
+
+  <script src="audio.js"></script>
   <script src="online.js"></script>
   <script src="qr.js"></script>
   <script src="flutter_bootstrap.js" async></script>

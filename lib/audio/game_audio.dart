@@ -1,11 +1,8 @@
-import 'dart:async';
 import 'dart:math';
 
-import 'package:flame_audio/flame_audio.dart';
-import 'package:flutter/foundation.dart';
+import 'package:simple_western/audio/audio_backend.dart';
 
-/// Short sound effects, played through pre-created audio pools, each with
-/// its own loudness.
+/// Short sound effects, each with its own loudness.
 enum Sound {
   shot1('bullet-1.mp3', .7),
   shot2('bullet-2.mp3', .7),
@@ -40,11 +37,8 @@ enum Music {
 /// Plays music and sound effects. The game owns a single instance. Music
 /// and effects switch on and off separately.
 class GameAudio {
-  static const _minPoolPlayers = 2;
-  static const _maxPoolPlayers = 5;
-
   final Random _random;
-  final Map<Sound, AudioPool> _pools = {};
+  final AudioBackend _backend = AudioBackend();
   bool _soundEnabled = true;
   bool _musicEnabled = true;
 
@@ -58,27 +52,18 @@ class GameAudio {
 
   /// Never throws: the game runs silently if audio is unavailable. Effects
   /// requested before this completes are skipped.
-  Future<void> preload() async {
-    try {
-      await FlameAudio.audioCache.loadAll([
-        for (final sound in Sound.values) sound.file,
-        for (final track in Music.values) track.file,
-      ]);
-    } catch (error) {
-      debugPrint('Could not preload audio: $error');
-    }
-
-    await Future.wait([for (final sound in Sound.values) _createPool(sound)]);
-  }
+  Future<void> preload() => _backend.preload(
+        effects: [for (final sound in Sound.values) sound.file],
+        music: [for (final track in Music.values) track.file],
+      );
 
   /// Plays [sound], quieter with [volume] as a share of its own.
   void play(Sound sound, {double volume = 1}) {
-    final pool = _pools[sound];
-    if (!_soundEnabled || pool == null) {
+    if (!_soundEnabled) {
       return;
     }
 
-    unawaited(pool.start(volume: sound.volume * volume));
+    _backend.playEffect(sound.file, sound.volume * volume);
   }
 
   /// Mostly the main sample, sometimes one of the others.
@@ -93,23 +78,7 @@ class GameAudio {
       return;
     }
 
-    final bgm = FlameAudio.bgm;
-    if (bgm.isPlaying) {
-      unawaited(bgm.stop());
-    }
-    unawaited(bgm.play(track.file, volume: track.volume));
-  }
-
-  Future<void> _createPool(Sound sound) async {
-    try {
-      _pools[sound] = await FlameAudio.createPool(
-        sound.file,
-        minPlayers: _minPoolPlayers,
-        maxPlayers: _maxPoolPlayers,
-      );
-    } catch (error) {
-      debugPrint('Could not create a pool for ${sound.file}: $error');
-    }
+    _backend.playMusic(track.file, track.volume);
   }
 
   void toggleSound() => _soundEnabled = !_soundEnabled;
@@ -117,7 +86,7 @@ class GameAudio {
   void toggleMusic() {
     _musicEnabled = !_musicEnabled;
     if (!_musicEnabled) {
-      unawaited(FlameAudio.bgm.stop());
+      _backend.stopMusic();
       return;
     }
 
