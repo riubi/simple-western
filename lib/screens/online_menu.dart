@@ -329,6 +329,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
               onCycleFighter: _setup.survival
                   ? null
                   : (id) => _edit((setup) => setup.cycledFighter(id)),
+              onCycleWeapon: (id) => _edit((setup) => setup.cycledWeapon(id)),
               onMoveTeam: _setup.survival ? null : _moveTeam,
               onRemove: _remove,
               // The host stays in its own game.

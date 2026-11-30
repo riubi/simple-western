@@ -76,15 +76,16 @@ class _PlayMenuState extends State<PlayMenu> {
           myDriver: MatchSetup.hostDriver,
           localKeyHints: hints,
           teams: _survival ? const [0] : const [0, 1],
-          onCycleFighter: _survival
-              ? null
-              : (id) => setState(() => _setup = _setup.cycledFighter(id)),
+          onCycleFighter:
+              _survival ? null : (id) => _edit((s) => s.cycledFighter(id)),
+          onCycleWeapon: (id) => _edit((s) => s.cycledWeapon(id)),
           onMoveTeam:
               _survival ? null : (id) => _edit((s) => s.movedToOtherTeam(id)),
           onRemove: (id) => _edit((s) => s.removed(id)),
           canRemove: (entry) => entry.id != PlayMenu._starterId,
         ),
       ],
+      buttonAxis: Axis.horizontal,
       buttons: {
         if (_canAddHuman && !_setup.isFull) 'ADD 2P': _addSecondPlayer,
         if (!_setup.isFull) 'ADD BOT': _addBot,
