@@ -8,15 +8,28 @@ Letters are colour roles; each hero's palette colours them:
 
     k outline        H h  hat, its band     S s  skin, its shade
     F hair or beard  C c  shirt             V v  vest or coat
-    B belt           Y    buckle, badge     G g  gun metal, dark metal
-    w gun grip       P p  near, far leg     O o  near, far boot
-    R cartridge      A    scarf
+    B belt           Y    buckle, badge     P p  near, far leg
+    O o  near, far boot                     A    scarf
 
 A pose is drawn once for every hero. Its `body` starts at BODY_AT and the
 hero's head goes on top at HEAD_AT, moved by `head`. A pose can also send
 the hat its own way with `hat`, mark where a badge goes with `chest`, or
 draw the whole frame itself as `art`, from row `top` down, when the head
 lies on the ground.
+
+The gun isn't drawn here: weapons.py draws it in a sheet of its own, laid
+over the fighter's frame for frame, so any fighter can carry any gun. A
+pose that shows a gun says where and how it is held:
+
+    gun    how: 'rest' holstered or carried, 'draw' coming up level at the
+           belly, 'aim' level at the shoulder, 'kick' thrown up by the
+           shot, 'reload' held up in front to load
+    hand   the near hand, which holds a drawn gun
+    belt   where a holstered gun's grip shows, for a gun at rest
+    round  where the free hand holds a round while reloading
+
+A long gun is shot in both hands: SHOOT_TWO_HANDED is the shot with the
+far hand forward, on the gun's fore-end, where the gun leaves it a gap.
 """
 
 HEAD_AT = (8, 13)
@@ -103,23 +116,24 @@ _WIDE_LEGS = [
     "......kook....kOOk......",
 ]
 
-_STAND = dict(chest=(14, 22), body=[
+_STAND = dict(chest=(14, 22), gun='rest', hand=(19, 24), belt=(18, 25), body=[
     "........................",
     "........kVVCCVVk........",
     ".......kVVVCCVVVk.......",
     ".......kVkVCCVkVk.......",
     ".......kSkVCCVkSk.......",
-    "........kBBYBBwk........",
+    "........kBBYBBBk........",
 ] + _STAND_LEGS)
 
 # Breathing in: shoulders and head up a pixel.
-_BREATH_IN = dict(head=(0, -1), chest=(14, 21), body=[
+_BREATH_IN = dict(head=(0, -1), chest=(14, 21), gun='rest', hand=(19, 24),
+                  belt=(18, 25), body=[
     "........kVVCCVVk........",
     ".......kVVVCCVVVk.......",
     ".......kVkVCCVkVk.......",
     ".......kVkVCCVkVk.......",
     ".......kSkVCCVkSk.......",
-    "........kBBYBBwk........",
+    "........kBBYBBBk........",
 ] + _STAND_LEGS)
 
 IDLE = [_STAND, _BREATH_IN]
@@ -133,7 +147,7 @@ _RUN_ARMS_BACK = [
     "........kVVVCCVVVk......",
     ".......kSkVCCVVkVk......",
     "........kkVCCVkSk.......",
-    ".........kBBYBBwk.......",
+    ".........kBBYBBBk.......",
 ]
 
 _RUN_ARMS_FRONT = [
@@ -142,7 +156,7 @@ _RUN_ARMS_FRONT = [
     "........kVVVCCVVVkk.....",
     "........kVkVCCVVkVSk....",
     "........kSkVCCVVkkk.....",
-    ".........kBBYBBwk.......",
+    ".........kBBYBBBk.......",
 ]
 
 # Down after a step: the shoulders and head drop a pixel.
@@ -152,43 +166,49 @@ _RUN_DOWN = [
     ".........kVVCCVVk.......",
     "........kVVVCCVVVk......",
     "........kSkVCCVkSk......",
-    ".........kBBYBBwk.......",
+    ".........kBBYBBBk.......",
 ]
 
 RUN = [
     # The near foot lands ahead.
-    dict(head=(1, 0), chest=(15, 22), body=_RUN_ARMS_BACK + [
+    dict(head=(1, 0), chest=(15, 22), gun='rest',
+         hand=(19, 24), belt=(19, 25), body=_RUN_ARMS_BACK + [
         ".........kppkPPk........",
         "........kpk...kPPk......",
         ".......kook....kOOk.....",
     ]),
     # Down on the near leg as the far knee comes through.
-    dict(head=(1, 1), chest=(15, 23), body=_RUN_DOWN + [
+    dict(head=(1, 1), chest=(15, 23), gun='rest',
+         hand=(20, 24), belt=(19, 25), body=_RUN_DOWN + [
         ".........kPPkppk........",
         "..........kPPkook.......",
         "..........kOOk..........",
     ]),
     # Pushing off: the near leg trails, the far one reaches ahead.
-    dict(head=(1, -1), chest=(15, 21), body=_RUN_ARMS_FRONT[1:] + [
+    dict(head=(1, -1), chest=(15, 21), gun='rest',
+         hand=(22, 22), belt=(19, 24), body=_RUN_ARMS_FRONT[1:] + [
         ".........kPPkppk........",
         "........kPPk..kppk......",
         ".......kOOk....kook.....",
         "........................",
     ]),
     # The far foot lands ahead.
-    dict(head=(1, 0), chest=(15, 22), body=_RUN_ARMS_FRONT + [
+    dict(head=(1, 0), chest=(15, 22), gun='rest',
+         hand=(22, 23), belt=(19, 25), body=_RUN_ARMS_FRONT + [
         ".........kPPkppk........",
         "........kPk...kppk......",
         ".......kOOk....kook.....",
     ]),
     # Down on the far leg as the near knee comes through.
-    dict(head=(1, 1), chest=(15, 23), body=_RUN_DOWN + [
+    dict(head=(1, 1), chest=(15, 23), gun='rest',
+         hand=(20, 24), belt=(19, 25), body=_RUN_DOWN + [
         ".........kppkPPk........",
         "..........kppkOOk.......",
         "..........kook..........",
     ]),
     # Pushing off: the far leg trails, the near one reaches ahead.
-    dict(head=(1, -1), chest=(15, 21), body=_RUN_ARMS_BACK[1:] + [
+    dict(head=(1, -1), chest=(15, 21), gun='rest',
+         hand=(19, 23), belt=(19, 24), body=_RUN_ARMS_BACK[1:] + [
         ".........kppkPPk........",
         "........kppk..kPPk......",
         ".......kook....kOOk.....",
@@ -196,42 +216,8 @@ RUN = [
     ]),
 ]
 
-# The revolver, facing right, as it is held: a dark cylinder and frame at
-# the hand, the barrel on top of them and the grip down from the hand. A
-# light stripe alone reads as a blade, so the dark cylinder is what makes it
-# a gun. The hand is at column 1, row 2.
-_GUN = [
-    "..kkkkk.",
-    ".kggGGGk",
-    ".Sggkkk.",
-    "kwgk....",
-    "kwk.....",
-    ".k......",
-]
-_GUN_HAND = (1, 2)
-
-
-def _rotated_up(art):
-    """The art turned a quarter left, so a gun points up."""
-    width = len(art[0])
-    return [
-        "".join(row[width - 1 - i] for row in art) for i in range(width)
-    ]
-
-
-# Muzzle up, for reloading; the hand is at column 2, row 6.
-_GUN_UP = _rotated_up(_GUN)
-_GUN_UP_HAND = (_GUN_HAND[1], len(_GUN[0]) - 1 - _GUN_HAND[0])
-
-
-def _gun(hand_x, hand_y, art=_GUN, hand=_GUN_HAND):
-    """The gun drawn over the fighter with the hand at (hand_x, hand_y)."""
-    return (hand_x - hand[0], hand_y - hand[1], art)
-
-
-# Arm straight out at shoulder height, the hand on column 21 of row 22. The
-# barrel is on row 21 and its muzzle at the right edge of column 27.
-_AIM = dict(chest=(14, 22), over=[_gun(21, 22)], body=[
+# Arm straight out at shoulder height, the hand on column 21 of row 22.
+_AIM = dict(chest=(14, 22), gun='aim', hand=(21, 22), body=[
     "........................",
     "........kVVCCVVkkk......",
     ".......kVVVCCVVVVSk.....",
@@ -242,7 +228,7 @@ _AIM = dict(chest=(14, 22), over=[_gun(21, 22)], body=[
 
 SHOOT = [
     # Drawing: the gun comes up from the holster, level at the belly.
-    dict(chest=(14, 22), over=[_gun(20, 23)], body=[
+    dict(chest=(14, 22), gun='draw', hand=(20, 23), body=[
         "........................",
         "........kVVCCVVk........",
         ".......kVVVCCVVVkk......",
@@ -254,7 +240,7 @@ SHOOT = [
     # Firing: the game draws the flash at the muzzle.
     _AIM,
     # The kick throws the hand up and back.
-    dict(head=(-1, 0), chest=(13, 22), over=[_gun(20, 21)], body=[
+    dict(head=(-1, 0), chest=(13, 22), gun='kick', hand=(20, 21), body=[
         "........................",
         "........kVVCCVVVS.......",
         ".......kVVVCCVVVkk......",
@@ -265,11 +251,43 @@ SHOOT = [
     _AIM,
 ]
 
-# Reloading: the revolver held up in front, the head bent over it while the
-# free hand brings a cartridge from the belt to the cylinder. The gun is
-# drawn over the head, with the hand on column 23 of row 22.
-_RELOAD_GUN = _gun(23, 22, _GUN_UP, _GUN_UP_HAND)
+# The shot of a long gun: the far arm reaches forward under the near one to
+# hold the fore-end from below, instead of hanging at the side.
+_AIM_TWO_HANDED = dict(_AIM, body=[
+    "........................",
+    "........kVVCCVVkkk......",
+    ".......kVVVCCVVVVSk.....",
+    ".......kVVVCCVvvvvvSk...",
+    ".......kVVVCCVkkkkkk....",
+    "........kBBYBBBk........",
+] + _WIDE_LEGS)
 
+SHOOT_TWO_HANDED = [
+    dict(SHOOT[0], body=[
+        "........................",
+        "........kVVCCVVk........",
+        ".......kVVVCCVVVkk......",
+        ".......kVVVCCVVVSk......",
+        ".......kVVVCCVvvvvSk....",
+        "........kBBYBBBkkkk.....",
+    ] + _WIDE_LEGS),
+    _AIM_TWO_HANDED,
+    _AIM_TWO_HANDED,
+    # The kick throws both hands up.
+    dict(SHOOT[3], body=[
+        "........................",
+        "........kVVCCVVVS.Sk....",
+        ".......kVVVCCVVvvvkk....",
+        ".......kVVVCCVkkkk......",
+        ".......kVVVCCVk.........",
+        "........kBBYBBBk........",
+    ] + _WIDE_LEGS),
+    _AIM_TWO_HANDED,
+]
+
+# Reloading: the gun held up in front, the head bent over it while the free
+# hand brings a round from the belt to the gun. The near hand is on column
+# 23 of row 22, and the gun is drawn over the head.
 _HOLDING_UP = [
     "........................",
     "........kVVCCVVk..kk....",
@@ -277,19 +295,21 @@ _HOLDING_UP = [
     ".......kVkVCCVVkVVkkk...",
 ]
 
+_RELOADING = dict(head=(0, 1), chest=(14, 22), gun='reload', hand=(23, 22))
+
 RELOAD = [
     # Bringing the gun up.
-    dict(head=(0, 1), chest=(14, 22), over=[_RELOAD_GUN], body=_HOLDING_UP + [
+    dict(_RELOADING, body=_HOLDING_UP + [
         ".......kSkVCCVVVk.......",
         "........kBBYBBBk........",
     ] + _WIDE_LEGS),
-    # The free hand takes a cartridge from the belt.
-    dict(head=(0, 1), chest=(14, 22), over=[_RELOAD_GUN], body=_HOLDING_UP + [
+    # The free hand takes a round from the belt.
+    dict(_RELOADING, round=(14, 25), body=_HOLDING_UP + [
         ".......kVkVCCVVVk.......",
-        "........kSRYBBBk........",
+        "........kSBYBBBk........",
     ] + _WIDE_LEGS),
-    # ... and pushes it into the cylinder.
-    dict(head=(0, 1), chest=(14, 22), over=[_RELOAD_GUN, (21, 21, ["R"])], body=[
+    # ... and pushes it into the gun.
+    dict(_RELOADING, round=(21, 21), body=[
         "........................",
         "........kVVCCVkSSk......",
         ".......kVVVVVVVkkkSSk...",
@@ -367,50 +387,49 @@ POSES = {
     'idle': IDLE,
     'run': RUN,
     'shoot': SHOOT,
+    'shoot-two-handed': SHOOT_TWO_HANDED,
     'reload': RELOAD,
     'death': DEATH,
 }
 
 # --- Heroes ----------------------------------------------------------------
 
-_COMMON = dict(R='D9A441')
-
 PALETTES = {
     # Player one: brown hat, black beard, brown coat.
     'drifter': dict(
-        _COMMON, k='231617', H='502D16', h='382013', S='E8C6AF', s='AB8272',
+        k='231617', H='502D16', h='382013', S='E8C6AF', s='AB8272',
         F='231617', C='E7DCD4', c='B8ADA5', V='714020', v='402412',
-        B='2E1D14', Y='C9A227', G='A7ACB9', g='5E6270', w='6B4022',
-        P='7C584A', p='5A3E34', O='4A2C18', o='2B1A10', A='B03A2E',
+        B='2E1D14', Y='C9A227', P='7C584A', p='5A3E34', O='4A2C18',
+        o='2B1A10', A='B03A2E',
     ),
     # Player two: grey hat, maroon shirt, jeans.
     'outlaw': dict(
-        _COMMON, k='1B1F21', H='394449', h='26292C', S='E8C6AF', s='C5856D',
+        k='1B1F21', H='394449', h='26292C', S='E8C6AF', s='C5856D',
         F='1B1F21', C='6B2E3E', c='532932', V='5D4A43', v='3E302C',
-        B='2A1E1A', Y='B8B8B8', G='8C9AA6', g='4F5A63', w='6A3D3B',
-        P='2F6383', p='21476A', O='6A3D3B', o='3E2422', A='6B2E3E',
+        B='2A1E1A', Y='B8B8B8', P='2F6383', p='21476A', O='6A3D3B',
+        o='3E2422', A='6B2E3E',
     ),
     # An old lawman: cream hat, grey hair, a drooping grey moustache and a
     # bushy brow, black vest with a gold star.
     'sheriff': dict(
-        _COMMON, k='241A14', H='D9C08C', h='8A6A3A', S='E8C6AF', s='B98A6E',
+        k='241A14', H='D9C08C', h='8A6A3A', S='E8C6AF', s='B98A6E',
         F='BDBAB4', C='EFEDE6', c='BDB8AC', V='2B2A2E', v='1A191C',
-        B='3B2A1E', Y='F2C94C', G='B4BAC4', g='5E6270', w='7A4A26',
-        P='6E6A64', p='4E4A45', O='2B2018', o='161010', A='F2C94C',
+        B='3B2A1E', Y='F2C94C', P='6E6A64', p='4E4A45', O='2B2018',
+        o='161010', A='F2C94C',
     ),
     # A masked robber: black hat, red bandana, dark duster.
     'bandit': dict(
-        _COMMON, k='141414', H='2A2A30', h='55555E', S='D9A88A', s='A8775C',
+        k='141414', H='2A2A30', h='55555E', S='D9A88A', s='A8775C',
         F='141414', C='4A4F5A', c='33373F', V='3A2F28', v='241D18',
-        B='1E1A16', Y='9A9AA0', G='9AA3AE', g='4C525C', w='5A3420',
-        P='5B4636', p='3F3026', O='1E1A16', o='0E0C0A', A='B3322B',
+        B='1E1A16', Y='9A9AA0', P='5B4636', p='3F3026', O='1E1A16',
+        o='0E0C0A', A='B3322B',
     ),
     # A ranger: olive hat, red hair, blue shirt.
     'ranger': dict(
-        _COMMON, k='1F1A17', H='6B7A4A', h='3F4A2A', S='F0CDB4', s='C89A80',
+        k='1F1A17', H='6B7A4A', h='3F4A2A', S='F0CDB4', s='C89A80',
         F='B5532A', C='3F78A8', c='2C5A80', V='8A6A42', v='5E4A30',
-        B='3A2A1C', Y='C9A227', G='A7ACB9', g='5E6270', w='6B4022',
-        P='7A6A55', p='57493A', O='5A3A22', o='33210F', A='B5532A',
+        B='3A2A1C', Y='C9A227', P='7A6A55', p='57493A', O='5A3A22',
+        o='33210F', A='B5532A',
     ),
 }
 

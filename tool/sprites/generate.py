@@ -1,10 +1,13 @@
-"""Draws the fighters' sprite sheets from the text art in art.py.
+"""Draws the fighters' and the guns' sprite sheets from the text art in
+art.py and weapons.py.
 
     python3 tool/sprites/generate.py [--preview DIR]
 
-Writes assets/images/fighters/<hero>-<animation>.png, one 32x32 frame per
-animation step, side by side. With --preview, writes enlarged sheets on a
-sand background to DIR instead, to look at the art.
+Writes assets/images/fighters/<hero>-<animation>.png and
+assets/images/weapons/<gun>-<animation>.png, one 32x32 frame per animation
+step, side by side. The game draws a gun's frame over the fighter's. With
+--preview, writes enlarged sheets on a sand background to DIR instead, to
+look at the art: each hero with the revolver, and each gun on the drifter.
 """
 
 import os
@@ -13,11 +16,17 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from art import BADGES, BODY_AT, HAT_ROWS, HEAD_AT, HEADS, PALETTES, POSES  # noqa: E402
-from compose import blank, preview, sheet, stamp, to_rgba  # noqa: E402
+from compose import FRAME, blank, layered, preview, sheet, stamp, to_rgba  # noqa: E402
 from pixels import write_png  # noqa: E402
+from weapons import WEAPONS  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(ROOT, 'assets', 'images', 'fighters')
+IMAGES = os.path.join(ROOT, 'assets', 'images')
+FIGHTERS = os.path.join(IMAGES, 'fighters')
+GUNS = os.path.join(IMAGES, 'weapons')
+
+# The animations that show the gun; a dying fighter has dropped it.
+ARMED = ['idle', 'run', 'shoot', 'reload']
 
 # The top of a head that lost its hat, over the face rows.
 BARE = [
@@ -43,9 +52,6 @@ def draw(pose, hero):
             stamp(frame, hat, x, y)
         stamp(frame, face, x, y + HAT_ROWS)
 
-    for x, y, art in pose.get('over', []):
-        stamp(frame, art, x, y)
-
     if 'hat' in pose:
         dx, dy = pose['hat']
         stamp(frame, hat, HEAD_AT[0] + dx, HEAD_AT[1] + dy)
@@ -54,6 +60,46 @@ def draw(pose, hero):
         x, y = pose['chest']
         frame[y][x] = BADGES[hero]
     return frame
+
+
+def fighter_animation(weapon, animation):
+    """The fighter's animation a gun is drawn over: its two-handed one for a
+    gun held in both hands, where it has one."""
+    two_handed = f'{animation}-two-handed'
+    if weapon.get('two_handed') and two_handed in POSES:
+        return two_handed
+    return animation
+
+
+def draw_gun(pose, weapon):
+    """The gun alone, where and as [pose] holds it."""
+    frame = blank()
+    art, at, (hold_x, hold_y) = weapon[pose['gun']]
+    x, y = pose[at][0] - hold_x, pose[at][1] - hold_y
+    _check_hands(pose, art, x, y)
+    _stamp_whole(frame, art, x, y)
+    if 'round' in pose:
+        _stamp_whole(frame, weapon['round'], *pose['round'])
+    return frame
+
+
+def _check_hands(pose, art, x, y):
+    """Checks the gun's hands are the fighter's: the gun leaves gaps for
+    them, which would show whatever else the fighter has there."""
+    body = draw(pose, next(iter(HEADS)))
+    for dy, row in enumerate(art):
+        for dx, letter in enumerate(row):
+            if letter == 'S':
+                assert body[y + dy][x + dx] == 'S', (pose['gun'], x + dx, y + dy)
+
+
+def _stamp_whole(frame, art, x, y):
+    """Stamps art that has to fit the frame: a gun cut off at its edge would
+    be missed, and its muzzle flash would show off the end of it."""
+    assert 0 <= x and x + len(art[0]) <= FRAME, (x, art)
+    assert 0 <= y and y + len(art) <= FRAME, (y, art)
+    # The hand is the fighter's.
+    stamp(frame, [row.replace('S', '.') for row in art], x, y)
 
 
 def stacked(images, gap=(120, 90, 40, 255)):
@@ -73,18 +119,47 @@ def main():
         preview_dir = sys.argv[sys.argv.index('--preview') + 1]
         os.makedirs(preview_dir, exist_ok=True)
     else:
-        os.makedirs(OUT, exist_ok=True)
+        os.makedirs(FIGHTERS, exist_ok=True)
+        os.makedirs(GUNS, exist_ok=True)
 
-    for hero, palette in PALETTES.items():
-        previews = []
-        for name, frames in POSES.items():
-            rows = sheet([to_rgba(draw(pose, hero), palette) for pose in frames])
-            if preview_dir is None:
-                write_png(os.path.join(OUT, f'{hero}-{name}.png'), rows)
-            else:
-                previews.append(preview(rows, 10))
-        if preview_dir is not None:
-            write_png(os.path.join(preview_dir, f'{hero}.png'), stacked(previews))
+    fighters = {
+        hero: {
+            name: sheet([to_rgba(draw(pose, hero), palette) for pose in frames])
+            for name, frames in POSES.items()
+        }
+        for hero, palette in PALETTES.items()
+    }
+    guns = {
+        gun: {
+            name: sheet([to_rgba(draw_gun(pose, weapon), weapon['palette'])
+                         for pose in POSES[fighter_animation(weapon, name)]])
+            for name in ARMED
+        }
+        for gun, weapon in WEAPONS.items()
+    }
+
+    if preview_dir is None:
+        for hero, sheets in fighters.items():
+            for name, rows in sheets.items():
+                write_png(os.path.join(FIGHTERS, f'{hero}-{name}.png'), rows)
+        for gun, sheets in guns.items():
+            for name, rows in sheets.items():
+                write_png(os.path.join(GUNS, f'{gun}-{name}.png'), rows)
+        return
+
+    def armed(hero, gun):
+        sheets = fighters[hero]
+        weapon = WEAPONS[gun]
+        return stacked([
+            preview(layered(sheets[fighter_animation(weapon, name)],
+                            guns[gun][name]), 10)
+            for name in ARMED
+        ] + [preview(sheets['death'], 10)])
+
+    for hero in fighters:
+        write_png(os.path.join(preview_dir, f'{hero}.png'), armed(hero, 'revolver'))
+    for gun in guns:
+        write_png(os.path.join(preview_dir, f'{gun}.png'), armed('drifter', gun))
 
 
 if __name__ == '__main__':

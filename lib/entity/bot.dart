@@ -8,6 +8,7 @@ import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/config/bot_skill.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/object/common_object.dart';
@@ -15,11 +16,15 @@ import 'package:simple_western/object/common_object.dart';
 /// A computer-controlled player. It drives the same states as the keyboard.
 class Bot extends Player {
   static const double _maxExtraReactionTime = 1.0;
-  static const double _shootingTime = 0.35;
-  static const double _reloadingTime = 0.95;
-  static const double _stopToShootDistance = 280.0;
+
+  /// How long past a shot leaving, or a full reload, the bot holds the key.
+  static const double _actionMargin = .05;
+
   static const double _changeDirectionCooldown = 1.0;
-  static const double _acceptableDistanceX = 250;
+
+  /// The bot walks across until it is this far inside its gun's reach, so
+  /// a step back doesn't take it out of it.
+  static const double _reachMargin = 30;
   static const double _acceptableDistanceY = 4;
   static const double _turnThreshold = 20;
 
@@ -66,6 +71,22 @@ class Bot extends Player {
   @override
   int get maxHp => _skill.hp ?? super.maxHp;
 
+  /// How long the bot holds the trigger: until the shot of [weapon] leaves.
+  static double shootingTime(Weapon weapon) =>
+      _sum(weapon.shootTimes.take(PlayerAnimationSet.shotFrame)) +
+      _actionMargin;
+
+  /// How long the bot holds reload: until [weapon] is full from empty, the
+  /// first round with the gun coming up and each next one a round of its
+  /// own.
+  static double reloadingTime(Weapon weapon) =>
+      _sum(weapon.reloadTimes) +
+      (weapon.clipSize - 1) * _sum(weapon.reloadTimes.skip(1)) +
+      _actionMargin;
+
+  static double _sum(Iterable<double> times) =>
+      times.fold(0, (sum, time) => sum + time);
+
   /// Which way to step aside to get round [obstacle] when [mover] pushes
   /// against it: across the push, to the side of the obstacle the mover is
   /// nearer. Against a wall, with no [obstacle], either side.
@@ -79,6 +100,27 @@ class Bot extends Player {
     return pushingAcross
         ? (towardsStart ? ObjectState.up : ObjectState.down)
         : (towardsStart ? ObjectState.left : ObjectState.right);
+  }
+
+  /// Whether a shot fired [from] a point across to [to] crosses [rect],
+  /// one of its [pellets] or its one bullet straying by that much for every
+  /// unit it flies. The straying is counted from [from], the middle of the
+  /// shooter, rather than from the muzzle ahead of it, so a shotgun's fan
+  /// is taken a little wide.
+  static bool shotCrosses(
+      Rect rect, Offset from, double to, List<double> pellets) {
+    final left = max(rect.left, min(from.dx, to));
+    final right = min(rect.right, max(from.dx, to));
+    if (left >= right) {
+      return false;
+    }
+
+    return pellets.any((drift) {
+      final near = from.dy + drift * (left - from.dx).abs();
+      final far = from.dy + drift * (right - from.dx).abs();
+      return rect.top < max(near, far) + Bullet.thickness / 2 &&
+          rect.bottom > min(near, far) - Bullet.thickness / 2;
+    });
   }
 
   /// Whether [mover], going [push], is past [obstacle], so it can turn back
@@ -177,7 +219,7 @@ class Bot extends Player {
     if (target == null) return;
 
     final distance = position.distanceTo(target.position);
-    if (distance < _stopToShootDistance && _hasOneLineWithTarget(target)) {
+    if (distance < weapon.reach && _hasOneLineWithTarget(target)) {
       if (_isShotBlocked(target)) {
         _goRoundCover(target);
       } else {
@@ -201,7 +243,7 @@ class Bot extends Player {
 
     currentStates.clear();
 
-    if ((target.position.x - position.x).abs() > _acceptableDistanceX) {
+    if ((target.position.x - position.x).abs() > weapon.reach - _reachMargin) {
       currentStates.add(_towardsAcross(target));
     }
 
@@ -233,10 +275,10 @@ class Bot extends Player {
 
   void _shootOrReload() {
     if (gun.bullets > 0) {
-      _timeToAction = _shootingTime;
+      _timeToAction = shootingTime(weapon);
       currentStates.add(ObjectState.shoot);
     } else {
-      _timeToAction = _reloadingTime;
+      _timeToAction = reloadingTime(weapon);
       currentStates.add(ObjectState.reload);
     }
   }
@@ -244,15 +286,16 @@ class Bot extends Player {
   bool _hasOneLineWithTarget(PositionComponent target) =>
       (target.position.y - position.y).abs() < _acceptableDistanceY;
 
-  /// Whether a bullet fired now would hit a friend before [target], or
-  /// cover it can't break. Cover it can break the bot shoots through.
+  /// Whether a shot fired now would hit a friend before [target], any of
+  /// a shotgun's pellets too, or its bullet would hit cover it can't break.
+  /// Cover it can break the bot shoots through.
   bool _isShotBlocked(Player target) {
-    final from = position.x + size.x / 2;
+    final from = Offset(position.x + size.x / 2, shotHeight);
     final to = target.body.center.dx;
     final line = Rect.fromLTRB(
-      min(from, to),
+      min(from.dx, to),
       shotHeight - Bullet.thickness / 2,
-      max(from, to),
+      max(from.dx, to),
       shotHeight + Bullet.thickness / 2,
     );
     final arena = parent?.children ?? const <Component>[];
@@ -264,7 +307,7 @@ class Bot extends Player {
             other != this &&
             !other.eliminated &&
             !_targets.contains(other) &&
-            other.body.overlaps(line));
+            shotCrosses(other.body, from, to, weapon.pellets));
   }
 
   /// Counts how long the bot has pushed without getting anywhere, and when

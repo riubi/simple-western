@@ -12,15 +12,13 @@ import 'package:simple_western/game_app.dart';
 import 'package:simple_western/object/breakable_object.dart';
 import 'package:simple_western/object/common_object.dart';
 
-/// A bullet in flight: a dark slug with a white-hot tip in a flickering
-/// glow, a pale tracer behind it that thins into smoke, and its shadow on
-/// the ground. At the end of its range it fades out and drops into the
-/// sand.
+/// A bullet, or a shotgun's pellet, in flight: a dark slug with a white-hot
+/// tip in a flickering glow, a pale tracer behind it that thins into smoke,
+/// and its shadow on the ground. At the end of its range it fades out and
+/// drops into the sand.
 class Bullet extends PositionComponent with HasGameReference<GameApp> {
   static const _strength = 1;
   static const _speed = 800.0;
-  static const _distance = 400.0;
-  static const _extraDistance = 250;
   static const _trailLength = 28.0;
   static const _length = 5.0;
   static const thickness = 3.0;
@@ -56,19 +54,29 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
 
   /// 1 flies right, -1 flies left.
   final double _direction;
+
+  /// How far the bullet strays up or down for every unit it flies across,
+  /// as a pellet of a shotgun's fan does.
+  final double _drift;
   final PositionComponent _shooter;
 
-  /// The y of the ground under the bullet: the shooter's feet.
-  final double _groundY;
+  /// The y of the ground under the bullet: the shooter's feet at first.
+  double _groundY;
   double _distanceLeft;
   double _travelled = 0;
   double _age = 0;
 
+  /// A bullet that strays by [drift] as it flies and drops into the sand
+  /// once it has flown [distance].
   Bullet(this._direction,
-      {required PositionComponent shooter, required double groundY})
+      {required PositionComponent shooter,
+      required double groundY,
+      required double distance,
+      double drift = 0})
       : _shooter = shooter,
         _groundY = groundY,
-        _distanceLeft = _distance + Random().nextInt(_extraDistance),
+        _drift = drift,
+        _distanceLeft = distance,
         super(size: _defaultSize) {
     if (_direction < 0) {
       anchor = Anchor.topRight;
@@ -106,8 +114,13 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
     // standing right against the shooter is hit too.
     final behind = _travelled == 0 ? _trailLength : 0;
     final rear = _rearX - _direction * behind;
+    final startY = position.y;
 
-    position.x += step * _direction;
+    position
+      ..x += step * _direction
+      ..y += step * _drift;
+    // Straying, it flies over other ground.
+    _groundY += step * _drift;
     _distanceLeft -= step;
     _travelled += step;
     _age += dt;
@@ -115,9 +128,9 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
     final front = _tipX;
     if (!_hitFirstTarget(Rect.fromLTRB(
       min(rear, front),
-      position.y,
+      min(startY, position.y),
       max(rear, front),
-      position.y + size.y,
+      max(startY, position.y) + size.y,
     ))) {
       if (_distanceLeft < 0) {
         _dropIntoSand();

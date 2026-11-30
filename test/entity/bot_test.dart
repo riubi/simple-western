@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/entity/bot.dart';
 
 void main() {
@@ -70,5 +71,47 @@ void main() {
         Bot.isPast(
             const Rect.fromLTWH(100, 73, 21, 27), barrel, ObjectState.up),
         isTrue);
+  });
+
+  group('a shot fired across to the right', () {
+    const from = Offset(0, 100);
+    const to = 200.0;
+
+    test('crosses a friend on its line', () {
+      const friend = Rect.fromLTWH(100, 90, 21, 32);
+      expect(
+          Bot.shotCrosses(friend, from, to, Weapon.revolver.pellets), isTrue);
+    });
+
+    test("misses a friend off a revolver's line but not off a shotgun's", () {
+      // The friend's head is below the line, where a pellet strays down.
+      const friend = Rect.fromLTWH(100, 105, 21, 32);
+      expect(
+          Bot.shotCrosses(friend, from, to, Weapon.revolver.pellets), isFalse);
+      expect(Bot.shotCrosses(friend, from, to, Weapon.shotgun.pellets), isTrue);
+    });
+
+    test('misses a friend past its end or behind the shooter', () {
+      const past = Rect.fromLTWH(210, 90, 21, 32);
+      const behind = Rect.fromLTWH(-40, 90, 21, 32);
+      for (final friend in [past, behind]) {
+        expect(
+            Bot.shotCrosses(friend, from, to, Weapon.shotgun.pellets), isFalse);
+      }
+    });
+  });
+
+  group('holds the keys', () {
+    test('until a revolver shot leaves and a revolver is full', () {
+      expect(Bot.shootingTime(Weapon.revolver), closeTo(.35, 1e-9));
+      expect(Bot.reloadingTime(Weapon.revolver), closeTo(.95, 1e-9));
+    });
+
+    test('longer for a shotgun shot, shorter for its two shells', () {
+      expect(Bot.shootingTime(Weapon.shotgun),
+          greaterThan(Bot.shootingTime(Weapon.revolver)));
+      expect(Bot.reloadingTime(Weapon.shotgun),
+          lessThan(Bot.reloadingTime(Weapon.revolver)));
+    });
   });
 }

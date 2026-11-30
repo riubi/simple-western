@@ -7,7 +7,7 @@ void main() {
     final audio = GameAudio();
 
     expect(() => audio.play(Sound.hit), returnsNormally);
-    expect(audio.playShot, returnsNormally);
+    expect(() => audio.playShot(Sound.shots), returnsNormally);
   });
 
   testWidgets('preloading never throws, even without audio support',

@@ -173,8 +173,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       final Player player;
       if (entry.driver == myDriver) {
         localHumans++;
-        player = Player(
-            _keySetFor(localHumans), PlayerAnimationSet.of(entry.fighter),
+        player = Player(_keySetFor(localHumans), _animationSetOf(entry),
             label: '$localHumans');
         firstLocal ??= player;
         localPlayers.add(player);
@@ -183,8 +182,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         }
       } else {
         // Another device's fighter, or the host's bot on a guest's screen.
-        player = Player(
-            KeyBindingSet.none(), PlayerAnimationSet.of(entry.fighter),
+        player = Player(KeyBindingSet.none(), _animationSetOf(entry),
             label: '${entry.id + 1}', isRemote: true);
         final driver = NetDriver(player);
         _drivers[entry.id] = driver;
@@ -195,7 +193,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
     for (final entry in botEntries) {
       final team = setup.survival ? 0 : entry.team;
-      final bot = Bot(PlayerAnimationSet.of(entry.fighter),
+      final bot = Bot(_animationSetOf(entry),
           targets: team == 0 ? rightTeam : leftTeam);
       // Offline there is no one to report the bot to.
       if (session != null) {
@@ -233,6 +231,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
     audio.playMusic(Music.match);
   }
+
+  static PlayerAnimationSet _animationSetOf(RosterEntry entry) =>
+      PlayerAnimationSet.of(entry.fighter, weapon: entry.weapon);
 
   /// A survival bandit the host brought in, as a figure its messages drive.
   void _spawnRemoteBandit(int id, Fighter fighter, double x, double y) {

@@ -1,11 +1,19 @@
-/// Ammo bookkeeping for a revolver. Sounds and bullets are up to the owner.
+import 'package:simple_western/config/weapon.dart';
+
+/// Ammo bookkeeping for a [weapon]. Sounds and bullets are up to the owner.
 class Gun {
-  static const clipSize = 5;
+  final Weapon weapon;
 
   final List<void Function(int bullets)> _clipListeners = [];
-  int _bullets = clipSize;
+  late int _bullets = clipSize;
+
+  Gun(this.weapon);
+
+  int get clipSize => weapon.clipSize;
 
   int get bullets => _bullets;
+
+  bool get isFull => _bullets >= clipSize;
 
   /// Spends a bullet. Returns false when the clip is empty.
   bool shoot() {
@@ -20,7 +28,7 @@ class Gun {
 
   /// Loads one bullet. Returns false when the clip is already full.
   bool reload() {
-    if (_bullets >= clipSize) {
+    if (isFull) {
       return false;
     }
 
@@ -31,7 +39,7 @@ class Gun {
 
   /// Fills the clip at once, as between waves.
   void refill() {
-    if (_bullets >= clipSize) {
+    if (isFull) {
       return;
     }
 

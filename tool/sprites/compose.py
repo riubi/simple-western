@@ -1,10 +1,10 @@
-"""Builds sprite sheets from text art: parts placed on 32x32 frames."""
+"""Builds sprite sheets from text art: parts placed on 32x32 frames.
+
+Text art letters are colour roles, which a palette colours; a '.' is
+transparent.
+"""
 
 FRAME = 32
-
-# Text art uses these letters for colour roles; each hero's palette gives
-# them colours. A '.' is transparent.
-ROLES = 'kHhSsFCcVvBYGgwPpOoRA'
 
 
 def blank():
@@ -34,12 +34,18 @@ def to_rgba(frame, palette):
     return rows
 
 
+def layered(under, over):
+    """Draws the image [over] on top of [under], pixel for pixel."""
+    return [[o if o[3] else u for u, o in zip(row_under, row_over)]
+            for row_under, row_over in zip(under, over)]
+
+
 def sheet(frames):
     """Puts frames side by side."""
     return [sum((frame[y] for frame in frames), []) for y in range(FRAME)]
 
 
-def preview(rows, scale, crop=(2, 30, 8, 30),
+def preview(rows, scale, crop=(2, 32, 8, 30),
             background=(214, 170, 92, 255), line=(150, 110, 50, 255)):
     """Enlarges each frame's middle, cropped to columns crop[0]..crop[1]
     and rows crop[2]..crop[3], on a sand background with the ground line

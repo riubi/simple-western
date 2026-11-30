@@ -27,12 +27,13 @@ class Scenery extends PositionComponent with Prioritized, Shadowable {
   SpriteComponent? get spriteComponent => _sprite;
 
   @override
-  ({Sprite sprite, Vector2 position, Vector2 size})? get shadowCaster {
+  ShadowCaster? get shadowCaster {
     final sprite = _sprite;
     return sprite == null
         ? null
         : (
             sprite: sprite.sprite!,
+            over: null,
             position: sprite.position,
             size: sprite.size
           );
