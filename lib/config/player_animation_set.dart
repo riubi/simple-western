@@ -54,6 +54,10 @@ class PlayerAnimationSet {
         reloadData: (_asset(fighter, 'reload'), _data(reloadTimes)),
       );
 
+  /// Every animation's sheet and frames.
+  List<(String asset, SpriteAnimationData data)> get all =>
+      [standingData, goingData, deathData, shootingData, reloadData];
+
   static String _asset(Fighter fighter, String animation) =>
       'fighters/${fighter.name}-$animation.png';
 
