@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
@@ -119,7 +120,8 @@ class RosterPanel extends StatelessWidget {
       child: Row(
         spacing: 6,
         children: [
-          _Portrait(entry.fighter, entry.weapon, size: _portraitSize),
+          _Portrait(entry.fighter, entry.weapon, Team.of(entry.team),
+              size: _portraitSize),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -217,18 +219,19 @@ class _Action extends StatelessWidget {
       );
 }
 
-/// The first frame of the idle sheet with the gun's over it, pixels
-/// unsmoothed.
+/// The first frame of the idle sheet in the team's colours with the gun's
+/// over it, pixels unsmoothed.
 class _Portrait extends StatelessWidget {
   final Fighter fighter;
   final Weapon weapon;
+  final Team team;
   final double size;
 
-  const _Portrait(this.fighter, this.weapon, {required this.size});
+  const _Portrait(this.fighter, this.weapon, this.team, {required this.size});
 
   @override
   Widget build(BuildContext context) {
-    final set = PlayerAnimationSet.of(fighter, weapon: weapon);
+    final set = PlayerAnimationSet.of(fighter, team: team, weapon: weapon);
     return SizedBox(
       width: size,
       height: size,

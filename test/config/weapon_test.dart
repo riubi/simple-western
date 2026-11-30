@@ -5,12 +5,15 @@ import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/player.dart';
 
-Player _fighter() => Player(KeyBindingSet.none(),
-    PlayerAnimationSet.of(Fighter.drifter, weapon: Weapon.shotgun));
+Player _fighter() => Player(
+    KeyBindingSet.none(),
+    PlayerAnimationSet.of(Fighter.drifter,
+        team: Team.left, weapon: Weapon.shotgun));
 
 /// The pellets of a shotgun blast, fired facing right, that meet the figure
 /// of a fighter in line [gap] ahead of the muzzle.

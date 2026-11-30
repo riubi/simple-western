@@ -1,6 +1,7 @@
 import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 
 import '../png.dart';
@@ -52,7 +53,8 @@ void main() {
 
   for (final weapon in Weapon.values) {
     test('the ${weapon.name} shows in every animation but the death', () {
-      final set = PlayerAnimationSet.of(Fighter.drifter, weapon: weapon);
+      final set = PlayerAnimationSet.of(Fighter.drifter,
+          team: Team.left, weapon: weapon);
       expect(set.weapon, weapon);
       for (final sheets in [
         set.standing,
@@ -70,23 +72,42 @@ void main() {
     expect(Weapon.shotgun.twoHanded, isTrue);
     expect(Weapon.revolver.twoHanded, isFalse);
     for (final weapon in Weapon.values) {
-      final shooting =
-          PlayerAnimationSet.of(Fighter.drifter, weapon: weapon).shooting;
+      final shooting = PlayerAnimationSet.of(Fighter.drifter,
+              team: Team.left, weapon: weapon)
+          .shooting;
       expect(
           shooting.fighter,
           weapon.twoHanded
-              ? 'fighters/drifter-shoot-two-handed.png'
-              : 'fighters/drifter-shoot.png');
+              ? 'fighters/drifter-blue-shoot-two-handed.png'
+              : 'fighters/drifter-blue-shoot.png');
       // The gun's own sheet is drawn for the pose it is shot in.
       expect(shooting.gun, 'weapons/${weapon.name}-shoot.png');
     }
   });
 
-  for (final fighter in Fighter.values) {
+  test('a fighter wears its team\'s colours, the gun none', () {
+    final left = PlayerAnimationSet.of(Fighter.sheriff, team: Team.left);
+    final right = PlayerAnimationSet.of(Fighter.sheriff, team: Team.right);
+    expect(left.team, Team.left);
+    expect(left.standing.fighter, 'fighters/sheriff-blue-idle.png');
+    expect(right.death.fighter, 'fighters/sheriff-red-death.png');
+    expect(left.standing.gun, right.standing.gun);
+  });
+
+  test('a roster numbers the left team 0', () {
+    expect(Team.of(0), Team.left);
+    expect(Team.of(1), Team.right);
+  });
+
+  for (final (fighter, team) in [
+    for (final fighter in Fighter.values)
+      for (final team in Team.values) (fighter, team)
+  ]) {
     for (final weapon in Weapon.values) {
-      test('${fighter.name} with the ${weapon.name} has a frame for every step',
-          () {
-        final set = PlayerAnimationSet.of(fighter, weapon: weapon);
+      test(
+          '${fighter.name} of the ${team.name} team with the ${weapon.name} '
+          'has a frame for every step', () {
+        final set = PlayerAnimationSet.of(fighter, team: team, weapon: weapon);
         for (final (:fighter, :gun, :data) in set.all) {
           final frames = data.frames.length;
           for (final sheet in [fighter, if (gun != null) gun]) {

@@ -1,9 +1,13 @@
 import 'package:flame/components.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 
 /// The characters fighters can look like. Their sheets are drawn by
-/// tool/sprites/generate.py.
+/// tool/sprites/generate.py, once in each team's colours.
 enum Fighter { drifter, outlaw, sheriff, bandit, ranger }
+
+/// Who a fighter's sheets show: the character, in its team's colours.
+typedef _Look = ({Fighter fighter, Team team});
 
 /// One of a fighter's animations: its sheet, the gun's sheet drawn over it
 /// frame for frame, unless the gun is gone, and the frames' timing.
@@ -35,6 +39,7 @@ class PlayerAnimationSet {
   static const fallFrame = 4;
 
   final Weapon weapon;
+  final Team team;
   final AnimationSheets standing;
   final AnimationSheets going;
   final AnimationSheets death;
@@ -43,6 +48,7 @@ class PlayerAnimationSet {
 
   PlayerAnimationSet({
     required this.weapon,
+    required this.team,
     required this.standing,
     required this.going,
     required this.death,
@@ -50,39 +56,43 @@ class PlayerAnimationSet {
     required this.reload,
   });
 
-  /// [fighter] carrying [weapon]. The fighter drops it as it dies.
+  /// [fighter] in [team]'s colours, carrying [weapon]. The fighter drops
+  /// it as it dies.
   factory PlayerAnimationSet.of(Fighter fighter,
-          {Weapon weapon = Weapon.revolver}) =>
-      PlayerAnimationSet(
-        weapon: weapon,
-        standing: _sheets(fighter, weapon, 'idle', idleTimes, loop: true),
-        going: _sheets(fighter, weapon, 'run', runTimes, loop: true),
-        death: (
-          fighter: _fighterSheet(fighter, 'death'),
-          gun: null,
-          data: _data(deathTimes),
-        ),
-        shooting: _sheets(fighter, weapon, 'shoot', weapon.shootTimes,
-            pose: weapon.twoHanded ? 'shoot-two-handed' : null),
-        reload: _sheets(fighter, weapon, 'reload', weapon.reloadTimes),
-      );
+      {required Team team, Weapon weapon = Weapon.revolver}) {
+    final look = (fighter: fighter, team: team);
+    return PlayerAnimationSet(
+      weapon: weapon,
+      team: team,
+      standing: _sheets(look, weapon, 'idle', idleTimes, loop: true),
+      going: _sheets(look, weapon, 'run', runTimes, loop: true),
+      death: (
+        fighter: _fighterSheet(look, 'death'),
+        gun: null,
+        data: _data(deathTimes),
+      ),
+      shooting: _sheets(look, weapon, 'shoot', weapon.shootTimes,
+          pose: weapon.twoHanded ? 'shoot-two-handed' : null),
+      reload: _sheets(look, weapon, 'reload', weapon.reloadTimes),
+    );
+  }
 
   /// Every animation's sheets and frames.
   List<AnimationSheets> get all => [standing, going, death, shooting, reload];
 
   /// The sheets of an [animation], the fighter's in its [pose] of it if it
   /// has one for the gun.
-  static AnimationSheets _sheets(Fighter fighter, Weapon weapon,
-          String animation, List<double> stepTimes,
+  static AnimationSheets _sheets(
+          _Look look, Weapon weapon, String animation, List<double> stepTimes,
           {bool loop = false, String? pose}) =>
       (
-        fighter: _fighterSheet(fighter, pose ?? animation),
+        fighter: _fighterSheet(look, pose ?? animation),
         gun: weapon.sheet(animation),
         data: _data(stepTimes, loop: loop),
       );
 
-  static String _fighterSheet(Fighter fighter, String animation) =>
-      'fighters/${fighter.name}-$animation.png';
+  static String _fighterSheet(_Look look, String animation) =>
+      'fighters/${look.fighter.name}-${look.team.colorName}-$animation.png';
 
   static SpriteAnimationData _data(List<double> stepTimes,
           {bool loop = false}) =>

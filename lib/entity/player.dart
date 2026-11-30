@@ -13,6 +13,7 @@ import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bullet.dart';
@@ -85,6 +86,9 @@ class Player extends PositionComponent
   final Gun gun;
   final String label;
 
+  /// The side the player is on, whose colour it wears.
+  final Team team;
+
   /// Whether another device drives this player in an online game. Its hits
   /// count only there; this screen only shows what the owner reports.
   final bool isRemote;
@@ -93,11 +97,12 @@ class Player extends PositionComponent
   /// the [fireShot] seed the other screens fire it with.
   void Function(Vector2 muzzle, double direction, int seed)? onShot;
 
-  /// [animationSet] says what the player looks like and which gun it
-  /// carries.
+  /// [animationSet] says what the player looks like, which gun it carries
+  /// and for which team.
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
       {this.label = '', this.isRemote = false})
       : gun = Gun(animationSet.weapon),
+        team = animationSet.team,
         super(size: standingSize) {
     initControl(_xSpeed, _ySpeed, keySet, () => animation.isBlocked);
 

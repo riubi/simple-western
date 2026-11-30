@@ -3,11 +3,12 @@ art.py and weapons.py.
 
     python3 tool/sprites/generate.py [--preview DIR]
 
-Writes assets/images/fighters/<hero>-<animation>.png and
+Writes assets/images/fighters/<hero>-<team>-<animation>.png and
 assets/images/weapons/<gun>-<animation>.png, one 32x32 frame per animation
-step, side by side. The game draws a gun's frame over the fighter's. With
---preview, writes enlarged sheets on a sand background to DIR instead, to
-look at the art: each hero with the revolver, and each gun on the drifter.
+step, side by side. Every hero is drawn once for each team, in its colours.
+The game draws a gun's frame over the fighter's. With --preview, writes
+enlarged sheets on a sand background to DIR instead, to look at the art:
+each hero of each team with the revolver, and each gun on the drifter.
 """
 
 import os
@@ -15,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from art import BADGES, BODY_AT, HAT_ROWS, HEAD_AT, HEADS, PALETTES, POSES  # noqa: E402
+from art import BADGES, BODY_AT, HAT_ROWS, HEAD_AT, HEADS, PALETTES, POSES, TEAMS  # noqa: E402
 from compose import FRAME, blank, layered, preview, sheet, stamp, to_rgba  # noqa: E402
 from pixels import write_png  # noqa: E402
 from weapons import WEAPONS  # noqa: E402
@@ -123,11 +124,13 @@ def main():
         os.makedirs(GUNS, exist_ok=True)
 
     fighters = {
-        hero: {
-            name: sheet([to_rgba(draw(pose, hero), palette) for pose in frames])
+        (hero, team): {
+            name: sheet([to_rgba(draw(pose, hero), {**palette, **colours})
+                         for pose in frames])
             for name, frames in POSES.items()
         }
         for hero, palette in PALETTES.items()
+        for team, colours in TEAMS.items()
     }
     guns = {
         gun: {
@@ -139,16 +142,16 @@ def main():
     }
 
     if preview_dir is None:
-        for hero, sheets in fighters.items():
+        for (hero, team), sheets in fighters.items():
             for name, rows in sheets.items():
-                write_png(os.path.join(FIGHTERS, f'{hero}-{name}.png'), rows)
+                write_png(os.path.join(FIGHTERS, f'{hero}-{team}-{name}.png'), rows)
         for gun, sheets in guns.items():
             for name, rows in sheets.items():
                 write_png(os.path.join(GUNS, f'{gun}-{name}.png'), rows)
         return
 
-    def armed(hero, gun):
-        sheets = fighters[hero]
+    def armed(fighter, gun):
+        sheets = fighters[fighter]
         weapon = WEAPONS[gun]
         return stacked([
             preview(layered(sheets[fighter_animation(weapon, name)],
@@ -156,10 +159,13 @@ def main():
             for name in ARMED
         ] + [preview(sheets['death'], 10)])
 
-    for hero in fighters:
-        write_png(os.path.join(preview_dir, f'{hero}.png'), armed(hero, 'revolver'))
+    for hero, team in fighters:
+        write_png(os.path.join(preview_dir, f'{hero}-{team}.png'),
+                  armed((hero, team), 'revolver'))
+    first = next(iter(TEAMS))
     for gun in guns:
-        write_png(os.path.join(preview_dir, f'{gun}.png'), armed('drifter', gun))
+        write_png(os.path.join(preview_dir, f'{gun}.png'),
+                  armed(('drifter', first), gun))
 
 
 if __name__ == '__main__':

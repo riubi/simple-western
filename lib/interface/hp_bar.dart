@@ -2,6 +2,7 @@ import 'package:flame/components.dart';
 import 'package:flame/palette.dart';
 import 'package:simple_western/entity/player.dart';
 
+/// The player's health, in its team's colour.
 class HpBar extends PositionComponent {
   static const double barWidth = 28;
   static const double barHeight = 3;
@@ -14,9 +15,9 @@ class HpBar extends PositionComponent {
     paint: BasicPalette.black.paint(),
     anchor: Anchor.topLeft,
   );
-  final RectangleComponent _fill = RectangleComponent(
+  late final RectangleComponent _fill = RectangleComponent(
     size: Vector2(barWidth, barHeight),
-    paint: BasicPalette.lightGreen.paint(),
+    paint: PaletteEntry(player.team.color).paint(),
     anchor: Anchor.topLeft,
     position: Vector2(borderWidth, borderWidth),
   );

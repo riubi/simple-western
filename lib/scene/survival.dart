@@ -5,6 +5,7 @@ import 'package:flame/effects.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/bot_skill.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
@@ -44,6 +45,9 @@ class Survival extends Component with ParentIsA<Match> {
 
   static const _banditHp = 3;
   static const _bandits = [Fighter.bandit, Fighter.ranger];
+
+  /// The bandits fight as the right team, against the players' left one.
+  static const banditTeam = Team.right;
 
   /// How long the first wave's bandits take to think again, and how much
   /// quicker each next wave's are.
@@ -128,7 +132,7 @@ class Survival extends Component with ParentIsA<Match> {
     // first of each kind doesn't hold up the fight.
     for (final fighter in _bandits) {
       await PlayerAnimation.prepareShadows(
-          parent.game.images, PlayerAnimationSet.of(fighter));
+          parent.game.images, PlayerAnimationSet.of(fighter, team: banditTeam));
     }
 
     // On the screen rather than in the match, so it stays put and clear of
@@ -204,7 +208,7 @@ class Survival extends Component with ParentIsA<Match> {
   void _bringIn(Vector2 at) {
     final fighter = _bandits[_random.nextInt(_bandits.length)];
     final bandit = Bot(
-      PlayerAnimationSet.of(fighter),
+      PlayerAnimationSet.of(fighter, team: banditTeam),
       targets: _players,
       // Slow to think, the bandits would walk up and down past the
       // players' line; they stop on it instead.
