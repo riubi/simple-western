@@ -230,8 +230,7 @@ class Player extends PositionComponent
           groundY: groundY,
           distance: weapon.rollDistance(distances),
           drift: drift)
-        ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2)
-        ..priority = priority + 1);
+        ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2));
     }
 
     onShot?.call(muzzle, direction, shot);

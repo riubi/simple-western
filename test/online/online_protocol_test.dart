@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/config/player_animation_set.dart';
@@ -90,6 +92,34 @@ void main() {
               OnlineCode.encode(chromeSdp, OnlineCode.hostType),
               OnlineCode.answerType),
           throwsFormatException);
+    });
+
+    test('a code of another protocol is turned away', () {
+      // The short one goes as JSON, the real one packed.
+      for (final description in [sdp, chromeSdp]) {
+        final bytes = base64Url
+            .decode(OnlineCode.encode(description, OnlineCode.hostType));
+        final other = bytes[0] == '{'.codeUnitAt(0)
+            ? base64Url.encode(utf8.encode(utf8
+                .decode(bytes)
+                .replaceFirst('"p":${OnlineMessage.protocol}', '"p":99')))
+            : base64Url.encode([bytes[0], 99, ...bytes.skip(2)]);
+        expect(() => OnlineCode.decode(other, OnlineCode.hostType),
+            throwsA(isA<OtherVersionCode>()));
+      }
+    });
+
+    test('a code from before the protocol is turned away', () {
+      // A packed code without the protocol, and the old JSON one.
+      final bytes =
+          base64Url.decode(OnlineCode.encode(chromeSdp, OnlineCode.hostType));
+      final packed = base64Url.encode([2, ...bytes.skip(2)]);
+      final json = base64Url.encode(utf8
+          .encode(jsonEncode({'v': 1, 't': OnlineCode.hostType, 'sdp': sdp})));
+      for (final code in [packed, json]) {
+        expect(() => OnlineCode.decode(code, OnlineCode.hostType),
+            throwsA(isA<OtherVersionCode>()));
+      }
     });
 
     test('rejects anything that is not a game code', () {

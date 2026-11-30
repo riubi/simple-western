@@ -8,6 +8,12 @@ import 'package:simple_western/online/match_setup.dart';
 /// through the host: a guest's channel reaches the host alone, and the host
 /// relays the gameplay messages to the other guests.
 sealed class OnlineMessage {
+  /// The rules this version of the game plays online by: only screens on
+  /// the same one can connect, as the connection codes carry it (see
+  /// OnlineCode). Raise it whenever a message, or the roster, comes to mean
+  /// something else.
+  static const protocol = 1;
+
   static const _type = 't';
   static const _snapshot = 'u';
   static const _shoot = 'f';

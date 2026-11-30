@@ -44,6 +44,12 @@ class OnlineMenu extends StatefulWidget {
 }
 
 class _OnlineMenuState extends State<OnlineMenu> {
+  /// A page keeps the version it was loaded with, and an installed game
+  /// the one it cached, until it is reloaded.
+  static const _otherVersion =
+      'That code is from another version of the game.\n'
+      'Reload the page on both screens.';
+
   OnlineSession? _session;
 
   /// Host only: the invites go through it, the session routes the rest.
@@ -145,6 +151,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
       // Stays busy: onPeerOpen fills the slot when the channel opens.
       if (!mounted) return;
       setState(() => _error = null);
+    } on OtherVersionCode {
+      _fail(_otherVersion);
     } on FormatException {
       _fail("That's a code of the other side, or no code at all.");
     } catch (error) {
@@ -267,6 +275,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
         _step = _Step.joined;
         _busy = false;
       });
+    } on OtherVersionCode {
+      _fail(_otherVersion);
     } on FormatException {
       _fail("That's a code of the other side, or no code at all.");
     } catch (error) {
@@ -383,7 +393,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: GameText(_error!, fontSize: 14),
+              child: GameText(_error!, fontSize: 14, align: TextAlign.center),
             ),
           if (_busy)
             const Padding(
