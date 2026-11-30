@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simple_western/audio/game_audio.dart';
+import 'package:simple_western/config/build_info.dart';
 import 'package:simple_western/game_app.dart';
 import 'package:simple_western/online/invite_link.dart';
 import 'package:simple_western/online/match_setup.dart';
@@ -40,6 +41,11 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   static const double _creditsFrameWidth = 2.0;
   static const double _creditsGap = 24.0;
   static const double _contactFontSize = 18.0;
+
+  /// The build's label in the lobby's corner: small and dim.
+  static const double _buildLabelSize = 11.0;
+  static const double _buildLabelGap = 8.0;
+  static const double _buildLabelOpacity = .6;
 
   static const _authorLinks = [
     ('LinkedIn', 'https://www.linkedin.com/in/ruslan-papina/'),
@@ -233,16 +239,35 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         isTouchDevice: _isTouchDevice,
       );
 
-  Widget _buildLobby(BuildContext context, Game game) => GameMenu(
-        header: Image.asset(_logoAsset, width: 600),
-        audio: _audio,
-        buttons: {
-          'PLAY': () => _openOverlay(_play),
-          // WebRTC runs in browsers only; native builds don't get the game.
-          if (kIsWeb) 'ONLINE GAME': () => _openOverlay(_online),
-          'OPTIONS': () => _openOverlay(_options),
-          'CREDITS': () => _openOverlay(_credits),
-        },
+  Widget _buildLobby(BuildContext context, Game game) => Stack(
+        children: [
+          GameMenu(
+            header: Image.asset(_logoAsset, width: 600),
+            audio: _audio,
+            buttons: {
+              'PLAY': () => _openOverlay(_play),
+              // WebRTC runs in browsers only; native builds don't get the
+              // game.
+              if (kIsWeb) 'ONLINE GAME': () => _openOverlay(_online),
+              'OPTIONS': () => _openOverlay(_options),
+              'CREDITS': () => _openOverlay(_credits),
+            },
+          ),
+          // Out of the way in a corner, the build this is.
+          const SafeArea(
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: Padding(
+                padding: EdgeInsets.all(_buildLabelGap),
+                child: Opacity(
+                  opacity: _buildLabelOpacity,
+                  child: GameText(BuildInfo.label,
+                      fontSize: _buildLabelSize, fontFamily: null),
+                ),
+              ),
+            ),
+          ),
+        ],
       );
 
   Widget _buildPlay(BuildContext context, Game game) => PlayMenu(
