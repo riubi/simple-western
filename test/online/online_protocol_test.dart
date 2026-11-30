@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_code.dart';
 import 'package:simple_western/online/online_message.dart';
@@ -128,14 +129,22 @@ void main() {
     });
 
     test('a shot makes the round trip', () {
-      final decoded =
-          OnlineMessage.decode(OnlineMessage.encodeShoot(3, 12.34, 56.78, -1));
+      final decoded = OnlineMessage.decode(
+          OnlineMessage.encodeShoot(3, 12.34, 56.78, -1, 1 << 30));
       expect(decoded, isA<ShootMessage>());
       final shot = decoded as ShootMessage;
       expect(shot.player, 3);
       expect(shot.x, 12.3);
       expect(shot.y, 56.8);
       expect(shot.direction, -1);
+      expect(shot.seed, 1 << 30);
+    });
+
+    test('a shot from a peer that sends no seed comes without one', () {
+      final shot =
+          OnlineMessage.decode('{"t":"f","i":3,"x":12.3,"y":56.8,"d":-1}')
+              as ShootMessage?;
+      expect(shot?.seed, isNull);
     });
 
     test('hit points make the round trip', () {
@@ -163,7 +172,12 @@ void main() {
             fighter: Fighter.outlaw,
             team: 1,
             driver: MatchSetup.botDriver),
-        RosterEntry(id: 2, fighter: Fighter.sheriff, team: 1, driver: '1'),
+        RosterEntry(
+            id: 2,
+            fighter: Fighter.sheriff,
+            weapon: Weapon.shotgun,
+            team: 1,
+            driver: '1'),
       ]);
       final decoded = OnlineMessage.decode(OnlineMessage.encodeRoster(setup));
       expect(decoded, isA<RosterMessage>());
@@ -172,6 +186,8 @@ void main() {
       expect(read.roster.length, 3);
       expect(read.roster[2].id, 2);
       expect(read.roster[2].fighter, Fighter.sheriff);
+      expect(read.roster[2].weapon, Weapon.shotgun);
+      expect(read.roster[0].weapon, Weapon.revolver);
       expect(read.roster[2].team, 1);
       expect(read.roster[2].driver, '1');
     });
@@ -254,6 +270,26 @@ void main() {
       expect(read.roster.length, 2);
       expect(read.roster[0].fighter, Fighter.drifter);
       expect(read.roster[1].driver, MatchSetup.botDriver);
+    });
+
+    test('a fighter from a peer that knows no guns carries the revolver', () {
+      final entry = RosterEntry.fromJson(
+          {'i': 3, 'f': 'ranger', 't': 0, 'd': MatchSetup.botDriver});
+      expect(entry.fighter, Fighter.ranger);
+      expect(entry.weapon, Weapon.revolver);
+    });
+
+    test('cycling a gun changes that fighter alone, round all the guns', () {
+      final cycled = oneEach.cycledWeapon(1);
+      expect(cycled.roster[0].weapon, Weapon.revolver);
+      expect(cycled.roster[1].weapon, Weapon.shotgun);
+      expect(cycled.roster[1].fighter, Fighter.outlaw);
+
+      var setup = oneEach;
+      for (var i = 0; i < Weapon.values.length; i++) {
+        setup = setup.cycledWeapon(1);
+      }
+      expect(setup.roster[1].weapon, Weapon.revolver);
     });
 
     test('added fighters go to the smaller team and get fresh looks', () {

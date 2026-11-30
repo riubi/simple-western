@@ -39,8 +39,9 @@ class NetReporter extends Component {
 
   void _reportHp(int hp) => _send(OnlineMessage.encodeHp(_playerId, hp));
 
-  void _reportShot(Vector2 muzzle, double direction) => _send(
-      OnlineMessage.encodeShoot(_playerId, muzzle.x, muzzle.y, direction));
+  void _reportShot(Vector2 muzzle, double direction, int seed) =>
+      _send(OnlineMessage.encodeShoot(
+          _playerId, muzzle.x, muzzle.y, direction, seed));
 
   @override
   void update(double dt) {
@@ -94,8 +95,8 @@ class NetDriver extends Component {
           ..addAll(states);
         _face(states);
         _push(x, y);
-      case ShootMessage(:final x, :final y, :final direction):
-        _player.fireBullet(Vector2(x, y), direction);
+      case ShootMessage(:final x, :final y, :final direction, :final seed):
+        _player.fireShot(Vector2(x, y), direction, seed: seed);
       case HpMessage(:final hp):
         _player.syncHp(hp);
       default:

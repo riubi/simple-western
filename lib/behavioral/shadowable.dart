@@ -4,6 +4,16 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 
+/// A sprite that casts a shadow, and the sheet drawn over it frame for
+/// frame, if any, such as a fighter's gun: where they are drawn in the
+/// component and how big. The two cast one shadow, as they are one figure.
+typedef ShadowCaster = ({
+  Sprite sprite,
+  Image? over,
+  Vector2 position,
+  Vector2 size,
+});
+
 /// Casts a soft shadow on the ground behind the component, as Flame's
 /// Shadow3DDecorator does, but cheaply.
 ///
@@ -18,6 +28,10 @@ import 'package:flame/components.dart';
 /// frame it happens in. So a sprite sheet's shadows are baked all at once,
 /// once for the whole game and every component drawing from that sheet, and
 /// before they are needed: [prepare] them while loading.
+///
+/// A sheet drawn over another, such as a gun over the fighter holding it,
+/// is baked into the same shadow: drawn on its own, its shadow would darken
+/// the fighter's where they overlap.
 mixin Shadowable on PositionComponent {
   static const sizeFactor = 0.89;
   static const _angle = 2.2;
@@ -33,20 +47,23 @@ mixin Shadowable on PositionComponent {
   /// tilting it, which sets where the slant leans; kept to look the same.
   static const _xShift = 100.0;
 
+  /// Darkens and blurs the figures, drawn whole first, so overlapping
+  /// sheets don't darken each other.
   static final Paint _bakePaint = Paint()
     ..colorFilter = const ColorFilter.mode(
         Color.fromRGBO(0, 0, 0, _opacity), BlendMode.srcIn)
     ..imageFilter = ImageFilter.blur(sigmaX: _blur, sigmaY: _blur);
   static final Paint _drawPaint = Paint();
 
-  /// The shadows baked so far: one image per sprite sheet, its frame size
-  /// and the size the frames are drawn at, laid out as the sheet's frames.
-  static final Map<(Image, double, double, double, double), Image>
+  /// The shadows baked so far: one image per sprite sheet and the sheet
+  /// over it, their frame size and the size the frames are drawn at, laid
+  /// out as the sheet's frames.
+  static final Map<(Image, Image?, double, double, double, double), Image>
       _bakedSheets = {};
 
-  /// The sprite casting the shadow, where it is drawn in the component and
-  /// how big. Null draws no shadow, as while it is still loading.
-  ({Sprite sprite, Vector2 position, Vector2 size})? get shadowCaster;
+  /// The sprite casting the shadow. Null draws no shadow, as while it is
+  /// still loading.
+  ShadowCaster? get shadowCaster;
 
   Float64List? _tilt;
   double _tiltHeight = -1;
@@ -87,23 +104,29 @@ mixin Shadowable on PositionComponent {
         ..save()
         ..translate(_xShift, _baseY)
         ..transform(_groundTilt)
-        ..drawImageRect(_bakedSheet(sprite.image, frame, caster.size), source,
-            drawn, _drawPaint)
+        ..drawImageRect(
+            _bakedSheet(sprite.image, caster.over, frame, caster.size),
+            source,
+            drawn,
+            _drawPaint)
         ..restore();
     }
 
     super.render(canvas);
   }
 
-  /// Bakes the shadows of every frame on [sheet], cut in frames of [frame]
-  /// size and drawn at [size], unless they are baked already.
-  static void prepare(Image sheet, Vector2 frame, Vector2 size) =>
-      _bakedSheet(sheet, frame, size);
+  /// Bakes the shadows of every frame on [sheet], with [over]'s frames
+  /// over its own, cut in frames of [frame] size and drawn at [size],
+  /// unless they are baked already.
+  static void prepare(Image sheet, Vector2 frame, Vector2 size,
+          {Image? over}) =>
+      _bakedSheet(sheet, over, frame, size);
 
-  static Image _bakedSheet(Image sheet, Vector2 frame, Vector2 size) =>
+  static Image _bakedSheet(
+          Image sheet, Image? over, Vector2 frame, Vector2 size) =>
       _bakedSheets.putIfAbsent(
-        (sheet, frame.x, frame.y, size.x, size.y),
-        () => _bake(sheet, frame, size),
+        (sheet, over, frame.x, frame.y, size.x, size.y),
+        () => _bake(sheet, over, frame, size),
       );
 
   /// Where one frame's shadow sits in a baked sheet: the frame drawn at
@@ -112,24 +135,26 @@ mixin Shadowable on PositionComponent {
       size.x.ceilToDouble() + _padding * 2,
       size.y.ceilToDouble() + _padding * 2);
 
-  static Image _bake(Image sheet, Vector2 frame, Vector2 size) {
+  static Image _bake(Image sheet, Image? over, Vector2 frame, Vector2 size) {
     final columns = max(1, (sheet.width / frame.x).floor());
     final rows = max(1, (sheet.height / frame.y).floor());
     final cell = _cellOf(size);
 
     final recorder = PictureRecorder();
-    final canvas = Canvas(recorder);
+    final canvas = Canvas(recorder)..saveLayer(null, _bakePaint);
     for (var row = 0; row < rows; row++) {
       for (var column = 0; column < columns; column++) {
-        canvas.drawImageRect(
-          sheet,
-          Rect.fromLTWH(column * frame.x, row * frame.y, frame.x, frame.y),
-          Rect.fromLTWH(column * cell.width + _padding,
-              row * cell.height + _padding, size.x, size.y),
-          _bakePaint,
-        );
+        final source =
+            Rect.fromLTWH(column * frame.x, row * frame.y, frame.x, frame.y);
+        final drawn = Rect.fromLTWH(column * cell.width + _padding,
+            row * cell.height + _padding, size.x, size.y);
+        canvas.drawImageRect(sheet, source, drawn, _drawPaint);
+        if (over != null) {
+          canvas.drawImageRect(over, source, drawn, _drawPaint);
+        }
       }
     }
+    canvas.restore();
     final picture = recorder.endRecording();
     final image = picture.toImageSync(
         (columns * cell.width).round(), (rows * cell.height).round());

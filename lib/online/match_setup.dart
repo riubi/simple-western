@@ -1,4 +1,5 @@
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/weapon.dart';
 
 /// Who a fighter in a match is and who drives it. The host of an online
 /// game builds the roster and shares it in the start message; offline games
@@ -7,6 +8,7 @@ class RosterEntry {
   /// Stable inside a setup: the gameplay messages tag their player with it.
   final int id;
   final Fighter fighter;
+  final Weapon weapon;
 
   /// 0 is the left team, 1 the right one.
   final int team;
@@ -20,25 +22,33 @@ class RosterEntry {
     required this.fighter,
     required this.team,
     required this.driver,
+    this.weapon = Weapon.revolver,
   });
 
-  RosterEntry copyWith({Fighter? fighter, int? team, String? driver}) =>
+  RosterEntry copyWith(
+          {Fighter? fighter, Weapon? weapon, int? team, String? driver}) =>
       RosterEntry(
         id: id,
         fighter: fighter ?? this.fighter,
+        weapon: weapon ?? this.weapon,
         team: team ?? this.team,
         driver: driver ?? this.driver,
       );
 
   Map<String, dynamic> toJson() =>
-      {'i': id, 'f': fighter.name, 't': team, 'd': driver};
+      {'i': id, 'f': fighter.name, 'w': weapon.name, 't': team, 'd': driver};
 
+  /// A peer from before the guns came reports none: its fighters carry the
+  /// revolver.
   factory RosterEntry.fromJson(Map<String, dynamic> json) {
     final fighterName = json['f'];
+    final weaponName = json['w'];
     return RosterEntry(
       id: (json['i'] as num).toInt(),
       fighter: Fighter.values.firstWhere((f) => f.name == fighterName,
           orElse: () => Fighter.drifter),
+      weapon: Weapon.values.firstWhere((w) => w.name == weaponName,
+          orElse: () => Weapon.revolver),
       team: (json['t'] as num).toInt(),
       driver: json['d'] as String,
     );
@@ -132,17 +142,25 @@ class MatchSetup {
         ],
       );
 
-  MatchSetup cycledFighter(int id) => MatchSetup(
+  MatchSetup cycledFighter(int id) => _edited(
+      id,
+      (entry) => entry.copyWith(
+          fighter: Fighter
+              .values[(entry.fighter.index + 1) % Fighter.values.length]));
+
+  MatchSetup cycledWeapon(int id) => _edited(
+      id,
+      (entry) => entry.copyWith(
+          weapon:
+              Weapon.values[(entry.weapon.index + 1) % Weapon.values.length]));
+
+  MatchSetup _edited(int id, RosterEntry Function(RosterEntry) change) =>
+      MatchSetup(
         seed: seed,
         survival: survival,
         roster: [
           for (final entry in roster)
-            if (entry.id == id)
-              entry.copyWith(
-                  fighter: Fighter.values[
-                      (entry.fighter.index + 1) % Fighter.values.length])
-            else
-              entry,
+            if (entry.id == id) change(entry) else entry,
         ],
       );
 
@@ -155,14 +173,8 @@ class MatchSetup {
     return movedToTeam(id, 1 - entry.team);
   }
 
-  MatchSetup movedToTeam(int id, int team) => MatchSetup(
-        seed: seed,
-        survival: survival,
-        roster: [
-          for (final entry in roster)
-            if (entry.id == id) entry.copyWith(team: team) else entry,
-        ],
-      );
+  MatchSetup movedToTeam(int id, int team) =>
+      _edited(id, (entry) => entry.copyWith(team: team));
 
   MatchSetup withSeed(int seed) =>
       MatchSetup(seed: seed, roster: roster, survival: survival);

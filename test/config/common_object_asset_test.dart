@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/config/common_object_asset.dart';
-import 'package:simple_western/entity/gun.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/object/breakable_object.dart';
 
 import '../png.dart';
@@ -24,10 +24,12 @@ void main() {
     );
   });
 
-  test('only cover breaks, and a clip is enough to break any of it', () {
+  test("only cover breaks, and a revolver's clip is enough to break any of it",
+      () {
     for (final asset in CommonObjectAsset.values.where((a) => a.isBreakable)) {
       expect(asset.isCover, isTrue, reason: '$asset');
-      expect(asset.maxHp, inInclusiveRange(2, Gun.clipSize), reason: '$asset');
+      expect(asset.maxHp, inInclusiveRange(2, Weapon.revolver.clipSize),
+          reason: '$asset');
     }
   });
 

@@ -8,10 +8,12 @@ import 'package:flutter/material.dart' show Colors;
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/behavioral/controllable.dart';
 import 'package:simple_western/behavioral/damageable.dart';
+import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/gun.dart';
@@ -34,13 +36,6 @@ class Player extends PositionComponent
 
   /// The player's footprint on the ground.
   static final standingSize = Vector2(21, 27);
-
-  /// Where the aimed gun's muzzle and, during a reload, the open cylinder
-  /// are drawn, from the middle of the body and from its top.
-  static const _muzzleReach = 24.0;
-  static const _muzzleHeight = 12.0;
-  static const _cylinderReach = 15.0;
-  static const _cylinderHeight = 11.0;
 
   /// Where the figure is drawn, from the top-left, standing with the hat and
   /// lying dead behind where it stood, when facing right.
@@ -83,22 +78,30 @@ class Player extends PositionComponent
 
   /// Whether the body of the fallen player lies on the ground yet.
   bool _isDown = false;
-  final Gun gun = Gun();
+
+  /// Whether the player said the gun is empty since it last held a round,
+  /// so holding the trigger doesn't say it at every click.
+  bool _saidNoAmmo = false;
+  final Gun gun;
   final String label;
 
   /// Whether another device drives this player in an online game. Its hits
   /// count only there; this screen only shows what the owner reports.
   final bool isRemote;
 
-  /// Fires when a bullet leaves the muzzle, on the owner's screen only.
-  void Function(Vector2 muzzle, double direction)? onShot;
+  /// Fires when a shot leaves the muzzle, on the owner's screen only, with
+  /// the [fireShot] seed the other screens fire it with.
+  void Function(Vector2 muzzle, double direction, int seed)? onShot;
 
+  /// [animationSet] says what the player looks like and which gun it
+  /// carries.
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
       {this.label = '', this.isRemote = false})
-      : super(size: standingSize) {
+      : gun = Gun(animationSet.weapon),
+        super(size: standingSize) {
     initControl(_xSpeed, _ySpeed, keySet, () => animation.isBlocked);
 
-    gun.addClipListener(_sayWhenNoAmmo);
+    gun.addClipListener(_rearm);
 
     animation = PlayerAnimation(
       size,
@@ -107,6 +110,7 @@ class Player extends PositionComponent
       pace: () => pace,
       onShoot: _shoot,
       onReload: _reload,
+      onReloaded: _stopReloadingWhenFull,
       onStep: _kickUpDust,
       onFall: _hitTheGround,
     );
@@ -125,6 +129,16 @@ class Player extends PositionComponent
   }
 
   @override
+  void update(double dt) {
+    // Holding reload with a full gun doesn't start a reload.
+    if (!animation.isReloading) {
+      _stopReloadingWhenFull();
+    }
+
+    super.update(dt);
+  }
+
+  @override
   void onEliminating() {
     super.onEliminating();
 
@@ -140,8 +154,10 @@ class Player extends PositionComponent
   /// 1 when facing right, -1 when facing left.
   double get facing => isTurnRight() ? 1 : -1;
 
+  Weapon get weapon => gun.weapon;
+
   /// The height the player's bullets fly at.
-  double get shotHeight => position.y + _muzzleHeight;
+  double get shotHeight => position.y + weapon.muzzle.height;
 
   /// What bullets hit: the figure as it is drawn, standing or, once the
   /// body is down, lying, so a bullet that is seen crossing it hits it. The
@@ -187,32 +203,55 @@ class Player extends PositionComponent
 
     if (!gun.shoot()) {
       game.audio.play(Sound.emptyClip);
+      _sayNoAmmo();
       return;
     }
 
-    fireBullet(_pointAhead(_muzzleReach, _muzzleHeight), facing);
+    fireShot(_pointAhead(weapon.muzzle.reach, weapon.muzzle.height), facing);
   }
 
-  /// Fires a bullet from [muzzle] in [direction] (1 right, -1 left).
-  void fireBullet(Vector2 muzzle, double direction) {
-    game.audio.playShot();
+  /// Fires a shot from [muzzle] in [direction] (1 right, -1 left): the gun's
+  /// bullet, or its fan of pellets. The shot's [seed] rolls how far they
+  /// fly: the shooter's screen picks it and sends it with the shot, so the
+  /// other screens' bullets drop where its own do. Without one, as from a
+  /// peer that sends none, any.
+  void fireShot(Vector2 muzzle, double direction, {int? seed}) {
+    final shot = seed ?? Random().nextInt(1 << 31);
+    final distances = Random(shot);
 
-    _addToArena(
-        PixelEffects.muzzleFlash(muzzle, direction, priority: priority + 1));
-    _addToArena(Bullet(direction,
-        shooter: this, groundY: muzzle.y - _muzzleHeight + size.y)
-      ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2)
-      ..priority = priority + 1);
+    game.audio.playShot(weapon.shotSounds);
 
-    onShot?.call(muzzle, direction);
+    _addToArena(PixelEffects.muzzleFlash(muzzle, direction,
+        priority: priority + 1, heavy: weapon.pellets.length > 1));
+    final groundY = muzzle.y - weapon.muzzle.height + size.y;
+    for (final drift in weapon.pellets) {
+      _addToArena(Bullet(direction,
+          shooter: this,
+          groundY: groundY,
+          distance: weapon.rollDistance(distances),
+          drift: drift)
+        ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2)
+        ..priority = priority + 1);
+    }
+
+    onShot?.call(muzzle, direction, shot);
   }
 
   void _reload() {
     if (gun.reload()) {
       game.audio.play(Sound.reload);
       _addToArena(PixelEffects.casing(
-          _pointAhead(_cylinderReach, _cylinderHeight), facing,
-          priority: priority + 1));
+          _pointAhead(weapon.breech.reach, weapon.breech.height), facing,
+          color: weapon.casingColor, priority: priority + 1));
+    }
+  }
+
+  /// Drops the reload a full gun doesn't need: one held with nothing to
+  /// load, or one about to go round again once the last round is in. A
+  /// remote figure plays its owner's states, which already did.
+  void _stopReloadingWhenFull() {
+    if (!isRemote && gun.isFull) {
+      currentStates.remove(ObjectState.reload);
     }
   }
 
@@ -239,9 +278,17 @@ class Player extends PositionComponent
   /// Effects and bullets go to the arena, so they don't follow the player.
   void _addToArena(Component component) => parent?.add(component);
 
-  void _sayWhenNoAmmo(int bullets) {
-    if (bullets == 0) {
+  /// Says so at the first click of the trigger on an empty gun.
+  void _sayNoAmmo() {
+    if (!_saidNoAmmo) {
+      _saidNoAmmo = true;
       sayPhrase('No Ammo!');
+    }
+  }
+
+  void _rearm(int bullets) {
+    if (bullets > 0) {
+      _saidNoAmmo = false;
     }
   }
 

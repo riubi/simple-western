@@ -8,6 +8,7 @@ enum Sound {
   shot2('bullet-2.mp3', .7),
   shot3('bullet-3.mp3', .7),
   shot4('bullet-4.mp3', .85),
+  shotgun('shotgun.mp3', .9),
   hit('bullet-delivery.mp3', .75),
   reload('gun-reload.mp3', .45),
   emptyClip('gun-empty-clip.mp3', .55),
@@ -18,7 +19,7 @@ enum Sound {
   final String file;
   final double volume;
 
-  /// Shot samples. The last one is the main shot sound.
+  /// The revolver's shot samples. The last one is the main shot sound.
   static const shots = [shot1, shot2, shot3, shot4];
 }
 
@@ -66,10 +67,11 @@ class GameAudio {
     _backend.playEffect(sound.file, sound.volume * volume);
   }
 
-  /// Mostly the main sample, sometimes one of the others.
-  void playShot() {
-    final roll = _random.nextInt(Sound.shots.length * 2);
-    play(Sound.shots[min(roll, Sound.shots.length - 1)]);
+  /// One of a shot's [samples]: mostly the last, the main one, sometimes
+  /// one of the others.
+  void playShot(List<Sound> samples) {
+    final roll = _random.nextInt(samples.length * 2);
+    play(samples[min(roll, samples.length - 1)]);
   }
 
   void playMusic(Music track) {

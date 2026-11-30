@@ -15,10 +15,10 @@ class ClipBar extends PositionComponent {
 
   @override
   Future<void> onLoad() async {
-    for (var i = 0; i < Gun.clipSize; i++) {
+    for (var i = 0; i < gun.clipSize; i++) {
       _bullets.add(RectangleComponent(
         size: Vector2(bulletWidth, bulletHeight),
-        paint: BasicPalette.yellow.paint(),
+        paint: PaletteEntry(gun.weapon.roundColor).paint(),
         anchor: Anchor.topCenter,
         position: Vector2(i * (bulletWidth + bulletSpacing), 0),
       ));

@@ -33,14 +33,17 @@ sealed class OnlineMessage {
   static List<String> sortedStates(Set<ObjectState> states) =>
       [for (final state in states) state.name]..sort();
 
-  /// [direction] is 1 flying right, -1 left.
-  static String encodeShoot(int player, double x, double y, double direction) =>
+  /// [direction] is 1 flying right, -1 left; [seed] rolls how far the
+  /// shot flies.
+  static String encodeShoot(
+          int player, double x, double y, double direction, int seed) =>
       jsonEncode({
         _type: _shoot,
         'i': player,
         'x': (x * 10).round() / 10,
         'y': (y * 10).round() / 10,
         'd': direction.round(),
+        's': seed,
       });
 
   static String encodeHp(int player, int hp) =>
@@ -110,8 +113,10 @@ sealed class OnlineMessage {
         if (player is! int || x is! num || y is! num || direction is! int) {
           return null;
         }
+        final seed = decoded['s'];
         return ShootMessage(
-            player, x.toDouble(), y.toDouble(), direction.toDouble());
+            player, x.toDouble(), y.toDouble(), direction.toDouble(),
+            seed: seed is int ? seed : null);
       case _hp:
         final (player, hp) = (decoded['i'], decoded['v']);
         if (player is! int || hp is! int) return null;
@@ -171,7 +176,10 @@ final class ShootMessage extends OnlineMessage {
 
   /// 1 flying right, -1 left.
   final double direction;
-  ShootMessage(this.player, this.x, this.y, this.direction);
+
+  /// Rolls how far the shot flies. None from a peer that sends none.
+  final int? seed;
+  ShootMessage(this.player, this.x, this.y, this.direction, {this.seed});
 }
 
 final class HpMessage extends OnlineMessage {

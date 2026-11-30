@@ -18,29 +18,31 @@ abstract final class PixelEffects {
   static const _dust = Color(0xFFF6D48C);
   static const _darkDust = Color(0xFFC28E32);
   static const _blood = Color(0xFF9E2B25);
-  static const _brass = Color(0xFFE8B84A);
 
   /// A flash and a puff of smoke at the muzzle of a gun pointing in
-  /// [direction] (1 right, -1 left).
+  /// [direction] (1 right, -1 left). A [heavy] load, such as a shotgun's,
+  /// flashes bigger and throws out twice the sparks and smoke.
   static Component muzzleFlash(Vector2 at, double direction,
-          {required int priority}) =>
-      _burst(at, priority, [
-        _pixel(_flashCore, size: 3, lifespan: .06, fade: false),
-        for (var i = 0; i < 3; i++)
-          _pixel(
-            _flashSparks[i % _flashSparks.length],
-            lifespan: _between(.06, .12),
-            speed: Vector2(direction * _between(60, 140), _between(-35, 35)),
-          ),
-        for (var i = 0; i < 5; i++)
-          _pixel(
-            _smoke,
-            size: i.isEven ? 3 : 2,
-            lifespan: _between(.4, .7),
-            speed: Vector2(direction * _between(10, 35), _between(-14, -4)),
-            acceleration: Vector2(-direction * 25, -6),
-          ),
-      ]);
+      {required int priority, bool heavy = false}) {
+    final load = heavy ? 2 : 1;
+    return _burst(at, priority, [
+      _pixel(_flashCore, size: heavy ? 4 : 3, lifespan: .06, fade: false),
+      for (var i = 0; i < 3 * load; i++)
+        _pixel(
+          _flashSparks[i % _flashSparks.length],
+          lifespan: _between(.06, .12),
+          speed: Vector2(direction * _between(60, 140), _between(-35, 35)),
+        ),
+      for (var i = 0; i < 5 * load; i++)
+        _pixel(
+          _smoke,
+          size: i.isEven ? 3 : 2,
+          lifespan: _between(.4, .7),
+          speed: Vector2(direction * _between(10, 35), _between(-14, -4)),
+          acceleration: Vector2(-direction * 25, -6),
+        ),
+    ]);
+  }
 
   /// Dust kicked up from the ground, such as by a step or a fall.
   static Component dust(Vector2 at,
@@ -102,12 +104,13 @@ abstract final class PixelEffects {
           {required int priority}) =>
       impact(at, direction, color: _blood, priority: priority);
 
-  /// A spent casing dropped while reloading a gun held by someone facing
-  /// [facing] (1 right, -1 left).
-  static Component casing(Vector2 at, double facing, {required int priority}) =>
+  /// A spent casing, or shotgun shell, of [color] dropped while reloading a
+  /// gun held by someone facing [facing] (1 right, -1 left).
+  static Component casing(Vector2 at, double facing,
+          {required Color color, required int priority}) =>
       _burst(at, priority, [
         _pixel(
-          _brass,
+          color,
           size: 2,
           lifespan: .45,
           speed: Vector2(-facing * _between(10, 25), -40),

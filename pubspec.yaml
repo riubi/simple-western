@@ -33,6 +33,7 @@ flutter:
 
   assets:
     - assets/images/fighters/
+    - assets/images/weapons/
     - assets/images/backgrounds/
     - assets/images/objects/
     - assets/images/ui/
