@@ -6,6 +6,7 @@ import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/behavioral/damageable.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
+import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/game_app.dart';
@@ -81,7 +82,13 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
     if (_direction < 0) {
       anchor = Anchor.topRight;
     }
+    priority = _depth;
   }
+
+  /// Drawn over what stands on the ground the bullet flies over and under
+  /// what stands nearer, as the players and props are sorted: a stray pellet
+  /// passes from behind one to in front of another.
+  int get _depth => Prioritized.topPriority + _groundY.toInt() + 1;
 
   /// Of [targets], the index of the one a bullet meets first on [path], the
   /// stretch it flew through in one update, flying in [direction]. Null when
@@ -121,6 +128,7 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
       ..y += step * _drift;
     // Straying, it flies over other ground.
     _groundY += step * _drift;
+    priority = _depth;
     _distanceLeft -= step;
     _travelled += step;
     _age += dt;

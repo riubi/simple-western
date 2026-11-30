@@ -2,20 +2,36 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:simple_western/online/online_message.dart';
+
+/// A code another version of the game made. Versions play online by other
+/// rules, so their players can't meet.
+class OtherVersionCode extends FormatException {
+  const OtherVersionCode() : super('A code of another version');
+}
 
 /// The codes the players swap instead of signaling: a session description
 /// with the ICE candidates gathered into it. A phone shows its code as a
 /// QR, so it has to be short: the packed form keeps only what a rebuild
 /// of the session description needs — the ICE credentials, the DTLS
 /// fingerprint and the candidates — and fits a scanable QR.
+///
+/// A code carries the [OnlineMessage.protocol] it was made for, so a code
+/// from another version of the game, such as one an old copy cached on a
+/// phone made, is turned away before the browsers connect.
 class OnlineCode {
   /// The host's offer, and a guest's answer: the type lets each side call
   /// out a code pasted on the wrong one, instead of failing deep in WebRTC.
   static const hostType = 'h';
   static const answerType = 'a';
 
-  /// A v2 code starts with this byte; a v1 code is a base64url'd JSON.
-  static const _v2 = 2;
+  /// A packed code starts with this byte, and so does the version of the
+  /// JSON one, a base64url'd JSON for an SDP the packer doesn't know. The
+  /// versions before the protocol made packed codes of format 2 and JSON
+  /// ones of version 1.
+  static const _format = 3;
+  static const _packedBeforeProtocol = 2;
+  static const _jsonBeforeProtocol = 1;
 
   static String encode(String sdp, String type) {
     try {
@@ -23,34 +39,70 @@ class OnlineCode {
     } on Object catch (error) {
       // An SDP with a shape the packer doesn't know still works as JSON.
       debugPrint('Code packing fell back to JSON: $error');
-      return base64Url
-          .encode(utf8.encode(jsonEncode({'v': 1, 't': type, 'sdp': sdp})));
+      return base64Url.encode(utf8.encode(jsonEncode({
+        'v': _format,
+        'p': OnlineMessage.protocol,
+        't': type,
+        'sdp': sdp,
+      })));
     }
   }
 
-  /// Throws [FormatException] on anything that is not a code this game
+  /// Throws [OtherVersionCode] on a code another version of the game made,
+  /// and [FormatException] on anything else that is not a code this game
   /// made, or a code of a type other than [expectedType].
   static String decode(String code, String expectedType) {
     try {
-      final bytes = base64Url.decode(code.trim());
-      if (bytes.isNotEmpty && bytes.first == _v2) {
-        return _unpack(bytes, expectedType);
-      }
-      final decoded = jsonDecode(utf8.decode(bytes));
-      if (decoded is Map<String, dynamic> &&
-          decoded['v'] == 1 &&
-          decoded['t'] == expectedType &&
-          decoded['sdp'] is String) {
-        return decoded['sdp'] as String;
-      }
+      return _decode(code.trim(), expectedType);
+    } on FormatException {
+      rethrow;
     } on Object {
-      // Fall through to the throw below.
+      // A broken code reads past its end.
+      throw const FormatException('Not a game code');
     }
-    throw const FormatException('Not a game code');
+  }
+
+  static String _decode(String code, String expectedType) {
+    final bytes = base64Url.decode(code);
+    if (bytes.length > 1 && bytes[0] == _format) {
+      _checkProtocol(bytes[1]);
+      return _unpack(bytes, expectedType);
+    }
+    if (bytes.length > 1 &&
+        bytes[0] == _packedBeforeProtocol &&
+        _isType(bytes[1])) {
+      throw const OtherVersionCode();
+    }
+
+    final decoded = jsonDecode(utf8.decode(bytes));
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Not a game code');
+    }
+    if (decoded['v'] == _jsonBeforeProtocol) {
+      throw const OtherVersionCode();
+    }
+    final sdp = decoded['sdp'];
+    if (decoded['v'] != _format || sdp is! String) {
+      throw const FormatException('Not a game code');
+    }
+    _checkProtocol(decoded['p']);
+    if (decoded['t'] != expectedType) {
+      throw const FormatException('A code of the other side');
+    }
+    return sdp;
+  }
+
+  static bool _isType(int byte) =>
+      byte == hostType.codeUnitAt(0) || byte == answerType.codeUnitAt(0);
+
+  static void _checkProtocol(Object? protocol) {
+    if (protocol != OnlineMessage.protocol) {
+      throw const OtherVersionCode();
+    }
   }
 
   // The packed form:
-  //   [0] version, [1] type ('h'/'a'),
+  //   [0] format, [1] protocol, [2] type ('h'/'a'),
   //   ufrag: len + bytes, pwd: len + bytes,
   //   fingerprint: 32 bytes,
   //   candidates: count, then per candidate flags(protocol, type, raddr?),
@@ -65,7 +117,8 @@ class OnlineCode {
     }
 
     final out = BytesBuilder();
-    out.addByte(_v2);
+    out.addByte(_format);
+    out.addByte(OnlineMessage.protocol);
     out.addByte(type.codeUnitAt(0));
     void putString(String value) {
       final bytes = utf8.encode(value);
@@ -158,7 +211,8 @@ class OnlineCode {
 
   static String _unpack(Uint8List bytes, String expectedType) {
     final data = ByteData.sublistView(bytes);
-    var at = 1;
+    // Past the format and the protocol.
+    var at = 2;
     final type = String.fromCharCode(bytes[at++]);
     if (type != expectedType) {
       throw const FormatException('A code of the other side');

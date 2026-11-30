@@ -1,6 +1,8 @@
 import 'dart:ui';
 
+import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/entity/bullet.dart';
 
 void main() {
@@ -29,5 +31,16 @@ void main() {
 
   test('flying left, stops at what is furthest right', () {
     expect(Bullet.firstHit([player, cover], path(240, 336), -1), 0);
+  });
+
+  test('a stray pellet is drawn among what stands on the ground it is over',
+      () {
+    final pellet = Bullet(1,
+        shooter: PositionComponent(), groundY: 100, distance: 300, drift: .14);
+    expect(pellet.priority, Prioritized.topPriority + 101);
+
+    // 100 across at 800 a second, 14 down.
+    pellet.update(.125);
+    expect(pellet.priority, Prioritized.topPriority + 115);
   });
 }
