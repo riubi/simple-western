@@ -157,6 +157,21 @@
     })();
   </script>
 
+  <script>
+    // Phones report devicePixelRatio 3, so the engine would rasterize the
+    // whole game nine times finer than CSS pixels — more fill than a phone
+    // GPU has. The pixel art loses nothing when the ratio is capped, so
+    // touch devices get a coarser canvas the browser scales up.
+    (function () {
+      if ((window.devicePixelRatio || 1) > 2 &&
+          window.matchMedia('(pointer: coarse)').matches) {
+        Object.defineProperty(window, 'devicePixelRatio', {
+          get: function () { return 2; },
+        });
+      }
+    })();
+  </script>
+
   <script src="online.js"></script>
   <script src="qr.js"></script>
   <script src="flutter_bootstrap.js" async></script>
