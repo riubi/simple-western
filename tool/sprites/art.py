@@ -433,5 +433,13 @@ PALETTES = {
     ),
 }
 
+# The teams' colours, worn over every hero's own vest or coat, so which side
+# a fighter is on shows at a glance. The game's health bars show the same
+# colours (lib/config/team.dart).
+TEAMS = {
+    'blue': dict(V='3478DC', v='1F4E99'),
+    'red': dict(V='CE3A30', v='8A2018'),
+}
+
 # What some heroes wear on the chest, at a pose's `chest`.
 BADGES = {'sheriff': 'Y'}

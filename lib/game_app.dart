@@ -7,6 +7,7 @@ import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/platforms.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/touch_controls.dart';
@@ -170,10 +171,11 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         continue;
       }
 
+      final team = _teamOf(entry, setup);
       final Player player;
       if (entry.driver == myDriver) {
         localHumans++;
-        player = Player(_keySetFor(localHumans), _animationSetOf(entry),
+        player = Player(_keySetFor(localHumans), _animationSetOf(entry, team),
             label: '$localHumans');
         firstLocal ??= player;
         localPlayers.add(player);
@@ -182,24 +184,24 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         }
       } else {
         // Another device's fighter, or the host's bot on a guest's screen.
-        player = Player(KeyBindingSet.none(), _animationSetOf(entry),
+        player = Player(KeyBindingSet.none(), _animationSetOf(entry, team),
             label: '${entry.id + 1}', isRemote: true);
         final driver = NetDriver(player);
         _drivers[entry.id] = driver;
         player.add(driver);
       }
-      (setup.survival || entry.team == 0 ? leftTeam : rightTeam).add(player);
+      (team == Team.left ? leftTeam : rightTeam).add(player);
     }
 
     for (final entry in botEntries) {
-      final team = setup.survival ? 0 : entry.team;
-      final bot = Bot(_animationSetOf(entry),
-          targets: team == 0 ? rightTeam : leftTeam);
+      final team = _teamOf(entry, setup);
+      final bot = Bot(_animationSetOf(entry, team),
+          targets: team == Team.left ? rightTeam : leftTeam);
       // Offline there is no one to report the bot to.
       if (session != null) {
         bot.add(NetReporter(bot, entry.id, session.send));
       }
-      (team == 0 ? leftTeam : rightTeam).add(bot);
+      (team == Team.left ? leftTeam : rightTeam).add(bot);
       // The host drives its bots, so it breathes them back between waves.
       localPlayers.add(bot);
     }
@@ -232,8 +234,12 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     audio.playMusic(Music.match);
   }
 
-  static PlayerAnimationSet _animationSetOf(RosterEntry entry) =>
-      PlayerAnimationSet.of(entry.fighter, weapon: entry.weapon);
+  /// A survival puts everyone in the left team, against the bandits.
+  static Team _teamOf(RosterEntry entry, MatchSetup setup) =>
+      setup.survival ? Team.left : Team.of(entry.team);
+
+  static PlayerAnimationSet _animationSetOf(RosterEntry entry, Team team) =>
+      PlayerAnimationSet.of(entry.fighter, team: team, weapon: entry.weapon);
 
   /// A survival bandit the host brought in, as a figure its messages drive.
   void _spawnRemoteBandit(int id, Fighter fighter, double x, double y) {
@@ -242,7 +248,8 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       return;
     }
 
-    final bandit = Player(KeyBindingSet.none(), PlayerAnimationSet.of(fighter),
+    final bandit = Player(KeyBindingSet.none(),
+        PlayerAnimationSet.of(fighter, team: Survival.banditTeam),
         isRemote: true);
     final driver = NetDriver(bandit);
     _drivers[id] = driver;
