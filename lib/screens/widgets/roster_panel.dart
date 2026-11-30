@@ -1,15 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/online/match_setup.dart';
+import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 
-/// The roster of a game being put together. Editable where the callbacks
-/// are given, read-only for a joining guest.
+/// The roster of a game being put together: a column of cards for each
+/// team, one for every fighter, with its portrait, its gun and who drives
+/// it. Editable where the callbacks are given, read-only for a joining
+/// guest.
 class RosterPanel extends StatelessWidget {
-  static const _fontSize = 14.0;
-  static const _portraitSize = 28.0;
-  static const _columnGap = 48.0;
-  static const _rowGap = 6.0;
+  static const _headerSize = 16.0;
+  static const _nameSize = 20.0;
+  static const _detailSize = 14.0;
+
+  /// Two units for each of the sheets' 32 art pixels, so they stay crisp.
+  static const _portraitSize = 64.0;
+
+  /// Every card is as wide, so the teams line up whoever is in them.
+  static const _cardWidth = 360.0;
+  static const _cardFrameWidth = 2.0;
+  static const _columnGap = 24.0;
+  static const _rowGap = 8.0;
 
   final List<RosterEntry> roster;
 
@@ -24,6 +36,7 @@ class RosterPanel extends StatelessWidget {
   final List<int> teams;
 
   final void Function(int id)? onCycleFighter;
+  final void Function(int id)? onCycleWeapon;
   final void Function(int id)? onMoveTeam;
   final void Function(int id)? onRemove;
 
@@ -36,6 +49,7 @@ class RosterPanel extends StatelessWidget {
     this.localKeyHints = const [],
     this.teams = const [0, 1],
     this.onCycleFighter,
+    this.onCycleWeapon,
     this.onMoveTeam,
     this.onRemove,
     this.canRemove,
@@ -65,72 +79,181 @@ class RosterPanel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: _columnGap,
       children: [
-        for (final team in teams) ...[
-          if (team != teams.first) const SizedBox(width: _columnGap),
+        for (final team in teams)
           Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: _rowGap,
             children: [
-              GameText(team == 0 ? 'LEFT TEAM' : 'RIGHT TEAM',
-                  fontSize: _fontSize),
-              const SizedBox(height: _rowGap),
+              GameText(_teamName(team), isTitle: true, fontSize: _headerSize),
+              // An empty team keeps its width, so the other doesn't move.
+              const SizedBox(width: _cardWidth),
               for (final entry in roster.where((e) => e.team == team))
-                Padding(
-                  padding: const EdgeInsets.only(top: _rowGap),
-                  child: _row(entry, driverOf(entry)),
-                ),
+                _card(entry, driverOf(entry)),
             ],
           ),
-        ],
       ],
     );
   }
 
-  Widget _row(RosterEntry entry, String driver) {
-    final removable = onRemove != null && (canRemove?.call(entry) ?? true);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (onCycleFighter != null)
-          TapText('< ',
-              fontSize: _fontSize, onTap: () => onCycleFighter!(entry.id)),
-        _Portrait(entry.fighter, size: _portraitSize),
-        GameText(' ${entry.fighter.name.toUpperCase()}  $driver',
-            fontSize: _fontSize),
-        if (onCycleFighter != null)
-          TapText(' >',
-              fontSize: _fontSize, onTap: () => onCycleFighter!(entry.id)),
-        if (onMoveTeam != null)
-          TapText('  <->',
-              fontSize: _fontSize, onTap: () => onMoveTeam!(entry.id)),
-        if (removable)
-          TapText('  X', fontSize: _fontSize, onTap: () => onRemove!(entry.id)),
-      ],
+  String _teamName(int team) => teams.length == 1
+      ? 'YOUR POSSE'
+      : team == 0
+          ? 'LEFT TEAM'
+          : 'RIGHT TEAM';
+
+  Widget _card(RosterEntry entry, String driver) {
+    final cycleFighter = onCycleFighter;
+    final cycleWeapon = onCycleWeapon;
+    final moveTeam = onMoveTeam;
+    final remove = onRemove;
+
+    return Container(
+      width: _cardWidth,
+      padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+      decoration: BoxDecoration(
+        border:
+            Border.all(color: GameMenu.dimFrameColor, width: _cardFrameWidth),
+      ),
+      child: Row(
+        spacing: 6,
+        children: [
+          _Portrait(entry.fighter, entry.weapon, size: _portraitSize),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Choice(
+                  entry.fighter.name.toUpperCase(),
+                  fontSize: _nameSize,
+                  onTap: cycleFighter == null
+                      ? null
+                      : () => cycleFighter(entry.id),
+                ),
+                _Choice(
+                  entry.weapon.name.toUpperCase(),
+                  fontSize: _detailSize,
+                  isTitle: true,
+                  onTap:
+                      cycleWeapon == null ? null : () => cycleWeapon(entry.id),
+                ),
+                GameText(driver, fontSize: _detailSize),
+              ],
+            ),
+          ),
+          if (moveTeam != null) _Action('<->', onTap: () => moveTeam(entry.id)),
+          if (remove != null && (canRemove?.call(entry) ?? true))
+            _Action('X', onTap: () => remove(entry.id)),
+        ],
+      ),
     );
   }
 }
 
-/// The first frame of the idle sheet, pixels unsmoothed.
-class _Portrait extends StatelessWidget {
-  final Fighter fighter;
-  final double size;
+/// A pick that steps to the next one on a tap anywhere on it, between
+/// arrows that say so. Without [onTap] it is only the label.
+class _Choice extends StatelessWidget {
+  final String label;
+  final double fontSize;
+  final bool isTitle;
+  final VoidCallback? onTap;
 
-  const _Portrait(this.fighter, {required this.size});
+  const _Choice(this.label,
+      {required this.fontSize, this.isTitle = false, this.onTap});
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size,
-        child: ClipRect(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: 1 / PlayerAnimationSet.idleTimes.length,
-            child: Image.asset(
-              'assets/images/fighters/${fighter.name}-idle.png',
-              height: size,
-              fit: BoxFit.fitHeight,
-              filterQuality: FilterQuality.none,
+  Widget build(BuildContext context) {
+    final tap = onTap;
+    final text = GameText(label, isTitle: isTitle, fontSize: fontSize);
+    if (tap == null) {
+      return text;
+    }
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        // The whole line answers, not only its letters: a finger is broad.
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: Row(
+          children: [
+            GameText('<', fontSize: fontSize),
+            Expanded(child: Center(child: text)),
+            GameText('>', fontSize: fontSize),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small framed button on a card, such as to move the fighter to the
+/// other team.
+class _Action extends StatelessWidget {
+  static const _fontSize = 14.0;
+
+  final String label;
+  final VoidCallback onTap;
+
+  const _Action(this.label, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              border: Border.all(
+                  color: GameMenu.dimFrameColor,
+                  width: RosterPanel._cardFrameWidth),
             ),
+            child: GameText(label, fontSize: _fontSize),
+          ),
+        ),
+      );
+}
+
+/// The first frame of the idle sheet with the gun's over it, pixels
+/// unsmoothed.
+class _Portrait extends StatelessWidget {
+  final Fighter fighter;
+  final Weapon weapon;
+  final double size;
+
+  const _Portrait(this.fighter, this.weapon, {required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final set = PlayerAnimationSet.of(fighter, weapon: weapon);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        children: [
+          for (final sheet in [set.standing.fighter, set.standing.gun])
+            if (sheet != null) _firstFrame(sheet),
+        ],
+      ),
+    );
+  }
+
+  /// The sheet at its full width, frames side by side, clipped to the
+  /// first.
+  Widget _firstFrame(String sheet) => ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          maxWidth: double.infinity,
+          child: Image.asset(
+            'assets/images/$sheet',
+            height: size,
+            // Blown up from the sheet's own size, which an image left to
+            // itself only ever shrinks from.
+            fit: BoxFit.fitHeight,
+            filterQuality: FilterQuality.none,
           ),
         ),
       );

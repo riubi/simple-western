@@ -22,6 +22,9 @@ class GameTextStyle {
       fontFamily: fontFamily,
       fontSize: fontSize,
       height: height,
+      // The line's extra height goes evenly above and below, so a label
+      // sits in the middle of its button rather than low in it.
+      leadingDistribution: TextLeadingDistribution.even,
       letterSpacing: letterSpacing,
       color: color,
       // Overlays have no Material ancestor, so turn off the debug underline.

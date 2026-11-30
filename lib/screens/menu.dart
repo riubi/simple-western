@@ -33,9 +33,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   static const _online = 'OnlineGame';
 
   static const _logoAsset = 'assets/images/ui/logo.png';
-  static const _creditsAsset = 'assets/images/ui/credits.gif';
-  static const double _creditsWidth = 700.0;
-  static const double _creditsPadding = 60.0;
+
+  /// Riders at sundown, at the size it is drawn.
+  static const _creditsImage = AssetImage('assets/images/ui/credits.gif');
+  static const _creditsSize = Size(700, 121);
+  static const double _creditsFrameWidth = 2.0;
+  static const double _creditsGap = 24.0;
   static const double _contactFontSize = 18.0;
 
   static const _authorLinks = [
@@ -195,6 +198,13 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   }
 
   void _onIntroDismissed() {
+    // A phone would fetch the credits' picture only as they open and show
+    // them without it for a while: it loads with the lobby instead.
+    final context = game.buildContext;
+    if (context != null) {
+      unawaited(precacheImage(_creditsImage, context));
+    }
+
     // A page opened by an invite link goes straight to the online lobby.
     if (InviteLink.pendingCode != null) {
       _openOverlay(_online);
@@ -292,9 +302,19 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         header: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(_creditsPadding),
-              child: Image.asset(_creditsAsset, width: _creditsWidth),
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: _creditsGap),
+              decoration: BoxDecoration(
+                border: Border.all(
+                    color: GameMenu.frameColor, width: _creditsFrameWidth),
+              ),
+              // Sized ahead, so the lines under it stay put while it loads.
+              child: Image(
+                image: _creditsImage,
+                width: _creditsSize.width,
+                height: _creditsSize.height,
+                fit: BoxFit.cover,
+              ),
             ),
             _contactText('Created by: Papina Ruslan'),
             _linkLine('Contacts: ', _authorLinks),
