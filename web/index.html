@@ -39,6 +39,34 @@
     // The value below is injected by flutter build, do not touch.
     var serviceWorkerVersion = {{flutter_service_worker_version}};
   </script>
+
+  <script>
+    // An invite link opens the game as …/#join=CODE. Grab the code before
+    // Flutter's hash routing rewrites the address, and strip it so a
+    // refresh or the router never joins twice. The Dart side reads it once.
+    (function () {
+      var match = /[#&]join=([A-Za-z0-9_=-]+)/.exec(window.location.hash);
+      window.__swJoinCode = match ? match[1] : null;
+      if (match) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      window.swPeekJoinCode = function () { return window.__swJoinCode; };
+      window.swTakeJoinCode = function () {
+        var code = window.__swJoinCode;
+        window.__swJoinCode = null;
+        return code;
+      };
+    })();
+  </script>
+
+  <script>
+    // Phones, tablets and touch laptops get the touch controls and the QR
+    // flow; the Dart side asks through here, as the user agent alone also
+    // fires on desktops that happen to spoof one.
+    window.swCoarsePointer = function () {
+      return window.matchMedia('(pointer: coarse)').matches;
+    };
+  </script>
   <!-- This script adds the flutter initialization JS code -->
 
   <style>
@@ -130,6 +158,7 @@
   </script>
 
   <script src="online.js"></script>
+  <script src="qr.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 
   <!-- Google tag (gtag.js) -->

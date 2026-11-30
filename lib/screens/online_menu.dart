@@ -2,30 +2,42 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/interface/game_text_style.dart';
 import 'package:simple_western/online/host_transport.dart';
+import 'package:simple_western/online/invite_link.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_code.dart';
 import 'package:simple_western/online/online_message.dart';
 import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/online/peer_transport.dart';
+import 'package:simple_western/online/qr_scan.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 import 'package:simple_western/screens/widgets/mode_switch.dart';
+import 'package:simple_western/screens/widgets/qr_scanner.dart';
 import 'package:simple_western/screens/widgets/roster_panel.dart';
 
 enum _Step { pick, hosting, joining, joined }
 
-/// The online game lobby. There is no server: the players swap the codes
-/// shown here by hand, and the browsers connect to each other directly.
+/// The online game lobby. There is no server: on desktops the players swap
+/// invite links and answer codes by hand, on phones the camera scans them
+/// from the other screen. The browsers connect to each other directly.
 /// The host is the centre of the star: every guest swaps codes with it
 /// alone, and it relays the gameplay messages between the guests.
 class OnlineMenu extends StatefulWidget {
+  /// Phones and tablets get the QR flow; desktops get links and codes.
+  final bool isTouchDevice;
   final void Function(OnlineSession session, MatchSetup setup) onStart;
   final VoidCallback onBack;
 
-  const OnlineMenu({required this.onStart, required this.onBack, super.key});
+  const OnlineMenu({
+    required this.isTouchDevice,
+    required this.onStart,
+    required this.onBack,
+    super.key,
+  });
 
   @override
   State<OnlineMenu> createState() => _OnlineMenuState();
@@ -50,11 +62,26 @@ class _OnlineMenuState extends State<OnlineMenu> {
   String? _ownCode;
   String? _error;
   bool _busy = false;
+  bool _scanAvailable = false;
+  bool _scanning = false;
 
   /// The lobby goes away when the match starts, but the channels stay.
   bool _started = false;
 
   final _codeInput = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scanAvailable = widget.isTouchDevice && qrScanAvailable();
+    // The page itself came in by an invite link: skip straight to answering.
+    final pending = InviteLink.takePendingCode();
+    if (pending != null) {
+      _step = _Step.joining;
+      _codeInput.text = pending;
+      _join();
+    }
+  }
 
   @override
   void dispose() {
@@ -111,8 +138,10 @@ class _OnlineMenuState extends State<OnlineMenu> {
   Future<void> _acceptAnswer() async {
     setState(() => _busy = true);
     try {
-      await _hostTransport!.accept(_invitingId!,
-          OnlineCode.decode(_codeInput.text, OnlineCode.answerType));
+      await _hostTransport!.accept(
+          _invitingId!,
+          OnlineCode.decode(
+              InviteLink.extractCode(_codeInput.text), OnlineCode.answerType));
       // Stays busy: onPeerOpen fills the slot when the channel opens.
       if (!mounted) return;
       setState(() => _error = null);
@@ -230,8 +259,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
       _error = null;
     });
     try {
-      final sdp = await transport
-          .join(OnlineCode.decode(_codeInput.text, OnlineCode.hostType));
+      final sdp = await transport.join(OnlineCode.decode(
+          InviteLink.extractCode(_codeInput.text), OnlineCode.hostType));
       if (!mounted) return;
       setState(() {
         _ownCode = OnlineCode.encode(sdp, OnlineCode.answerType);
@@ -244,6 +273,27 @@ class _OnlineMenuState extends State<OnlineMenu> {
       debugPrint('Join failed: $error');
       _fail('Could not reach the host. Another browser?');
     }
+  }
+
+  /// A scanned QR carries either a link (the host's invite) or a raw code
+  /// (an answer); the field's content drives the next step just the same.
+  void _onScanned(String text) {
+    setState(() {
+      _scanning = false;
+      _codeInput.text = InviteLink.extractCode(text);
+    });
+    if (_step == _Step.joining) {
+      _join();
+    } else if (_awaitingAnswer) {
+      _acceptAnswer();
+    }
+  }
+
+  void _onScanError(String error) {
+    debugPrint('Scan failed: $error');
+    if (!mounted) return;
+    setState(() => _scanning = false);
+    _fail('The camera did not open. Allow it, or paste the code.');
   }
 
   void _fail(String error) {
@@ -296,15 +346,12 @@ class _OnlineMenuState extends State<OnlineMenu> {
             ),
             const SizedBox(height: 16),
           ],
-          if (_ownCode != null) ...[
-            GameText(
-              _step == _Step.hosting
-                  ? 'Send this code to the joining player:'
-                  : 'Send this answer back to the host:',
-              fontSize: 14,
+          if (_ownCode != null)
+            _CodeShare(
+              hosting: _step == _Step.hosting,
+              isTouchDevice: widget.isTouchDevice,
+              code: _shownCode(),
             ),
-            _CodeBox(code: _ownCode!),
-          ],
           if (_invitingId != null || _step == _Step.joining)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -314,8 +361,17 @@ class _OnlineMenuState extends State<OnlineMenu> {
                   controller: _codeInput,
                   hint: _step == _Step.hosting
                       ? 'Paste their answer code'
-                      : 'Paste the host code',
+                      : 'Paste the host link or code',
                 ),
+              ),
+            ),
+          if (_scanning)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: SizedBox(
+                width: 420,
+                height: 240,
+                child: QrScanner(onCode: _onScanned, onError: _onScanError),
               ),
             ),
           if (_step == _Step.joined && !_busy)
@@ -339,21 +395,36 @@ class _OnlineMenuState extends State<OnlineMenu> {
           if (_step == _Step.pick)
             'JOIN A GAME': () => setState(() => _step = _Step.joining),
           if (_step == _Step.joining) 'GET THE ANSWER CODE': _join,
+          if (_step == _Step.joining && _canScan)
+            'SCAN THE HOST CODE': _openScanner,
           if (_step == _Step.hosting && _invitingId == null && !_setup.isFull)
             'INVITE A PLAYER': _invite,
-          if (_step == _Step.hosting &&
-              _invitingId != null &&
-              _ownCode != null &&
-              !_busy)
+          if (_awaitingAnswer && _ownCode != null && !_busy)
             'CONNECT': _acceptAnswer,
+          if (_awaitingAnswer && _canScan) 'SCAN THEIR ANSWER': _openScanner,
+          if (_scanning) 'CLOSE THE CAMERA': _closeScanner,
           if (_step == _Step.hosting && !_setup.isFull) 'ADD BOT': _addBot,
           if (_step == _Step.hosting && _canStart) 'START': _start,
           'BACK': widget.onBack,
         },
       );
 
+  /// The invite rides as a link the guest's browser opens itself; an answer
+  /// only travels back to the waiting host, so it stays a bare code.
+  String _shownCode() =>
+      _step == _Step.hosting ? InviteLink.forCode(_ownCode!) : _ownCode!;
+
   bool get _canStart =>
       _setup.survival ? _setup.roster.isNotEmpty : _setup.canStart;
+
+  /// The host has an invite out, waiting for the guest's answer.
+  bool get _awaitingAnswer => _step == _Step.hosting && _invitingId != null;
+
+  bool get _canScan => _scanAvailable && !_scanning;
+
+  void _openScanner() => setState(() => _scanning = true);
+
+  void _closeScanner() => setState(() => _scanning = false);
 
   /// Duel and back: a survival gathers everyone in one team, the bots
   /// included; a duel without a right team gets one bot to shoot at.
@@ -362,6 +433,68 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   void _addBot() => _edit((setup) =>
       setup.added(MatchSetup.botDriver, team: _setup.survival ? 0 : null));
+}
+
+/// What a code looks like on its way to the other player: on a phone a QR
+/// the other camera scans, with a copy button under it; on a desktop a
+/// selectable box to paste from.
+class _CodeShare extends StatelessWidget {
+  /// The host's code is the invite, the guest's the answer.
+  final bool hosting;
+  final bool isTouchDevice;
+  final String code;
+
+  const _CodeShare({
+    required this.hosting,
+    required this.isTouchDevice,
+    required this.code,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GameText(
+            hosting
+                ? (isTouchDevice
+                    ? 'Their phone scans this to join:'
+                    : 'Send this link to the joining player:')
+                : (isTouchDevice
+                    ? "The host's phone scans this:"
+                    : 'Send this answer back to the host:'),
+            fontSize: 14,
+          ),
+          if (isTouchDevice) ...[
+            _QrCard(data: code),
+            TapText(
+              hosting ? 'COPY THE LINK' : 'COPY',
+              fontSize: 12,
+              onTap: () => Clipboard.setData(ClipboardData(text: code)),
+            ),
+          ] else
+            _CodeBox(code: code),
+        ],
+      );
+}
+
+/// The QR a phone shows the other phone's camera: the invite link, or the
+/// answer code.
+class _QrCard extends StatelessWidget {
+  final String data;
+
+  const _QrCard({required this.data});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(8),
+        color: Colors.white,
+        child: QrImageView(
+          data: data,
+          size: 200,
+          backgroundColor: Colors.white,
+        ),
+      );
 }
 
 /// A shown code, selectable and with a copy button.
@@ -381,7 +514,7 @@ class _CodeBox extends StatelessWidget {
           children: [
             SelectableText(
               code,
-              maxLines: 4,
+              maxLines: 6,
               style: GameTextStyle.build(
                   fontSize: 10, fontFamily: null, letterSpacing: 0),
             ),
