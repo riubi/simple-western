@@ -9,6 +9,32 @@ void main() {
   group('OnlineCode', () {
     const sdp = 'v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\na=candidate:1 1 udp';
 
+    /// A session description the way Chrome writes one, with an mDNS host
+    /// candidate hiding the address and a server-reflexive one naming it.
+    const chromeSdp = 'v=0\r\n'
+        'o=- 7629883807707759330 2 IN IP4 127.0.0.1\r\n'
+        's=-\r\n'
+        't=0 0\r\n'
+        'a=group:BUNDLE 0\r\n'
+        'a=extmap-allow-mixed\r\n'
+        'a=msid-semantic: WMS\r\n'
+        'm=application 57242 UDP/DTLS/SCTP webrtc-datachannel\r\n'
+        'c=IN IP4 93.125.107.254\r\n'
+        'a=candidate:2329983588 1 udp 2113937151 '
+        '17ed84ba-ca3d-4892-8abc-def012345678.local 57242 typ host '
+        'generation 0 network-id 1\r\n'
+        'a=candidate:3340329988 1 udp 1677729535 93.125.107.254 57242 '
+        'typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n'
+        'a=ice-ufrag:9CXY\r\n'
+        'a=ice-pwd:JU2yeywnhDSA5+FzBsaTJvRV\r\n'
+        'a=ice-options:trickle\r\n'
+        'a=fingerprint:sha-256 3F:89:57:C9:3A:6E:F0:D4:F8:00:11:22:33:44'
+        ':55:66:77:88:99:AA:BB:CC:DD:EE:FF:01:23:45:67:89:AB:CD\r\n'
+        'a=setup:actpass\r\n'
+        'a=mid:0\r\n'
+        'a=sctp-port:5000\r\n'
+        'a=max-message-size:262144\r\n';
+
     test('a code makes the round trip', () {
       expect(
           OnlineCode.decode(
@@ -16,9 +42,51 @@ void main() {
           sdp);
     });
 
+    test('a real session description packs short and rebuilds whole', () {
+      final code = OnlineCode.encode(chromeSdp, OnlineCode.hostType);
+      expect(code.length, lessThan(250));
+
+      final rebuilt = OnlineCode.decode(code, OnlineCode.hostType);
+      expect(rebuilt, contains('a=ice-ufrag:9CXY'));
+      expect(rebuilt, contains('a=ice-pwd:JU2yeywnhDSA5+FzBsaTJvRV'));
+      expect(rebuilt, contains('a=fingerprint:sha-256 3F:89:57:C9'));
+      expect(rebuilt, contains('a=setup:actpass'));
+      expect(
+          rebuilt,
+          contains('a=candidate:2329983588 1 udp 2113937151 '
+              '17ed84ba-ca3d-4892-8abc-def012345678.local 57242 typ host'));
+      expect(
+          rebuilt,
+          contains('a=candidate:3340329988 1 udp 1677729535 '
+              '93.125.107.254 57242 typ srflx raddr 0.0.0.0 rport 0'));
+    });
+
+    test('a packed answer answers as active', () {
+      final code = OnlineCode.encode(chromeSdp, OnlineCode.answerType);
+      expect(OnlineCode.decode(code, OnlineCode.answerType),
+          contains('a=setup:active'));
+    });
+
+    test('tcp candidates stay out of the code', () {
+      final withTcp = chromeSdp.replaceAll(
+          'a=ice-ufrag:',
+          'a=candidate:9 1 tcp 1518280447 192.0.2.1 9 typ host '
+              'tcptype active generation 0\r\n'
+              'a=ice-ufrag:');
+      final rebuilt = OnlineCode.decode(
+          OnlineCode.encode(withTcp, OnlineCode.hostType), OnlineCode.hostType);
+      expect(rebuilt, isNot(contains(' tcp ')));
+      expect(rebuilt, contains('93.125.107.254'));
+    });
+
     test('a code of the other type is rejected', () {
       expect(
           () => OnlineCode.decode(OnlineCode.encode(sdp, OnlineCode.hostType),
+              OnlineCode.answerType),
+          throwsFormatException);
+      expect(
+          () => OnlineCode.decode(
+              OnlineCode.encode(chromeSdp, OnlineCode.hostType),
               OnlineCode.answerType),
           throwsFormatException);
     });

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/game_app.dart';
+import 'package:simple_western/online/invite_link.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/screens/guide_screen.dart';
@@ -194,7 +195,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   }
 
   void _onIntroDismissed() {
-    openLobby();
+    // A page opened by an invite link goes straight to the online lobby.
+    if (InviteLink.pendingCode != null) {
+      _openOverlay(_online);
+    } else {
+      openLobby();
+    }
     _audio.playMusic(Music.intro);
   }
 
@@ -304,6 +310,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
       );
 
   Widget _buildOnline(BuildContext context, Game game) => OnlineMenu(
+        isTouchDevice: _isTouchDevice,
         onStart: _startOnline,
         onBack: () => _openOverlay(_lobby),
       );
