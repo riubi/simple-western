@@ -24,10 +24,18 @@
     'stun:stun1.l.google.com:19302',
   ];
 
-  // Gives the gathered candidates time to land in the SDP. A host on a
-  // network that never answers STUN still gets a usable code: the wait
-  // ends with what is there. Kept short — the code shows only after it.
-  var GATHER_TIMEOUT_MS = 2500;
+  // The local candidates come at once, the public address once a STUN
+  // server answers, which can take seconds. A code without the public one
+  // connects only within one network, so the wait is for it, or for the
+  // gathering to end. A network that never answers STUN still gets a code
+  // after the timeout, with what is there.
+  var GATHER_TIMEOUT_MS = 5000;
+
+  // A public address may have company (IPv6, another network interface):
+  // a moment more takes them along.
+  var AFTER_PUBLIC_MS = 300;
+
+  var PUBLIC_CANDIDATE = / udp .* typ (srflx|relay)/i;
 
   function wireChannel(peer, onOpen, onMessage, onClose) {
     peer.dc.onopen = function () { onOpen(); };
@@ -55,25 +63,42 @@
   }
 
   function waitForIceGathered(peer) {
+    var pc = peer.pc;
     return new Promise(function (resolve) {
-      var finish = function (listener) {
-        if (listener) {
-          peer.pc.removeEventListener('icegatheringstatechange', listener);
-        }
-        clearTimeout(timer);
+      if (pc.iceGatheringState === 'complete') {
         resolve();
-      };
-      var timer = setTimeout(function () { finish(onGathered); }, GATHER_TIMEOUT_MS);
-      var onGathered = function () {
-        if (peer.pc.iceGatheringState === 'complete') {
-          finish(onGathered);
-        }
-      };
-      if (peer.pc.iceGatheringState === 'complete') {
-        finish(null);
         return;
       }
-      peer.pc.addEventListener('icegatheringstatechange', onGathered);
+
+      var timers = [];
+      var finish = function () {
+        timers.forEach(clearTimeout);
+        pc.removeEventListener('icegatheringstatechange', onState);
+        pc.removeEventListener('icecandidate', onCandidate);
+        resolve();
+      };
+      var soon = function () {
+        timers.push(setTimeout(finish, AFTER_PUBLIC_MS));
+      };
+      var onState = function () {
+        if (pc.iceGatheringState === 'complete') {
+          finish();
+        }
+      };
+      var onCandidate = function (event) {
+        if (event.candidate && PUBLIC_CANDIDATE.test(event.candidate.candidate)) {
+          soon();
+        }
+      };
+      pc.addEventListener('icegatheringstatechange', onState);
+      pc.addEventListener('icecandidate', onCandidate);
+      timers.push(setTimeout(finish, GATHER_TIMEOUT_MS));
+      // The public address may have come before these listeners did.
+      if (pc.localDescription && pc.localDescription.sdp.split('\n').some(function (line) {
+        return line.indexOf('a=candidate:') === 0 && PUBLIC_CANDIDATE.test(line);
+      })) {
+        soon();
+      }
     });
   }
 

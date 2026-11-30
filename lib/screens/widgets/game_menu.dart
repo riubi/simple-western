@@ -138,11 +138,14 @@ class _ButtonsState extends State<_Buttons> {
     }
     if (event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.space) {
-      _fire(widget.buttons.values.elementAt(_picked));
+      _fire(widget.buttons.values.elementAt(_pickedButton));
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }
+
+  /// The buttons may have changed since the pick: it stays on one.
+  int get _pickedButton => _picked.clamp(0, widget.buttons.length - 1);
 
   void _move(int step) => setState(() {
         final count = widget.buttons.length;
@@ -156,8 +159,7 @@ class _ButtonsState extends State<_Buttons> {
 
   @override
   Widget build(BuildContext context) {
-    // The buttons may have changed between builds: keep the pick on one.
-    final picked = _picked.clamp(0, widget.buttons.length - 1);
+    final picked = _pickedButton;
     final vertical = widget.axis == Axis.vertical;
     final buttons = [
       for (final (index, MapEntry(key: label, value: onTap))
