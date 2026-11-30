@@ -38,8 +38,13 @@ jobs:
       - name: Enable Flutter Web
         run: flutter config --enable-web
 
+      # The lobby shows which build this is, so two screens can tell
+      # whether one of them still runs an older copy.
       - name: Build Flutter Web
-        run: flutter build web --release
+        run: >-
+          flutter build web --release
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
+          --dart-define=BUILD_COMMIT=${GITHUB_SHA::7}
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4

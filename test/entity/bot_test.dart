@@ -39,6 +39,18 @@ void main() {
       );
     });
 
+    test('either way when level with what it pushes against', () {
+      // Two bots pushing into each other head on don't always slip the
+      // same way.
+      final ways = {
+        for (var seed = 0; seed < 20; seed++)
+          Bot.detourAround(const Rect.fromLTWH(79, 98, 21, 27),
+              const Rect.fromLTWH(100, 98, 21, 27),
+              pushingAcross: true, random: Random(seed)),
+      };
+      expect(ways, {ObjectState.up, ObjectState.down});
+    });
+
     test('across the push against a wall', () {
       for (var seed = 0; seed < 10; seed++) {
         expect(
@@ -48,6 +60,12 @@ void main() {
         );
       }
     });
+  });
+
+  test('goes for another enemy only when it is clearly nearer', () {
+    expect(Bot.prefers(30, targetDistance: 400), isTrue);
+    expect(Bot.prefers(390, targetDistance: 400), isFalse);
+    expect(Bot.prefers(400, targetDistance: 400), isFalse);
   });
 
   test('is past an obstacle once clear of it along the push', () {

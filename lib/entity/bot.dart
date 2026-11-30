@@ -22,9 +22,26 @@ class Bot extends Player {
 
   static const double _changeDirectionCooldown = 1.0;
 
+  /// How much quicker or slower than its skill each bot thinks and turns,
+  /// at most, and how late, at most, any one thought comes on top: two
+  /// bots of one skill set off alike, but don't keep in step.
+  static const double _temperSpread = .3;
+  static const double _thinkJitter = .1;
+
   /// The bot walks across until it is this far inside its gun's reach, so
-  /// a step back doesn't take it out of it.
+  /// a step back doesn't take it out of it, and up to a share of the reach
+  /// more, as each bot likes.
   static const double _reachMargin = 30;
+  static const double _closeInShare = .2;
+
+  /// Another enemy has to be this much nearer than the bot's target to
+  /// take its place, so the bot doesn't swing between two about as far.
+  static const double _retargetMargin = 40;
+
+  /// How long the bot steps off its target's line before it reloads, at
+  /// least and at most: reloading, it can neither move nor shoot.
+  static const double _minSidestepTime = .3;
+  static const double _maxSidestepTime = .5;
   static const double _acceptableDistanceY = 4;
   static const double _turnThreshold = 20;
 
@@ -38,6 +55,10 @@ class Bot extends Player {
   static const double _detourTime = 1.5;
   static const double _wallDetourTime = .5;
 
+  /// Nearer than this to level with what it pushes against, the bot picks
+  /// a side to step to at random.
+  static const double _levelTolerance = 1;
+
   static const _movementActions = [
     ObjectState.up,
     ObjectState.left,
@@ -47,7 +68,14 @@ class Bot extends Player {
 
   final Iterable<Player> _targets;
   final BotSkill _skill;
-  final Random _random = Random();
+  final Random _random;
+
+  /// This bot's own pace against its skill's, and how deep into its gun's
+  /// reach it walks.
+  late final double _temper = 1 + (_random.nextDouble() - .5) * _temperSpread;
+  late final double _directionCooldown = _changeDirectionCooldown * _temper;
+  late final double _closeIn =
+      _reachMargin + _random.nextDouble() * _closeInShare * weapon.reach;
 
   double _timeToAction = 0;
   double _timeSinceDirectionChange = 0;
@@ -62,10 +90,19 @@ class Bot extends Player {
   ObjectState? _push;
   Rect? _obstacle;
 
+  /// Whether the step aside is off the target's line to reload, rather
+  /// than round something in the way, and whether it turned back once,
+  /// blocked.
+  bool _sidestepping = false;
+  bool _sidestepTurned = false;
+
   Bot(PlayerAnimationSet animationSet,
-      {required Iterable<Player> targets, BotSkill skill = BotSkill.duelist})
+      {required Iterable<Player> targets,
+      BotSkill skill = BotSkill.duelist,
+      Random? random})
       : _targets = targets,
         _skill = skill,
+        _random = random ?? Random(),
         super(KeyBindingSet.none(), animationSet);
 
   @override
@@ -92,11 +129,15 @@ class Bot extends Player {
   /// nearer. Against a wall, with no [obstacle], either side.
   static ObjectState detourAround(Rect mover, Rect? obstacle,
       {required bool pushingAcross, required Random random}) {
-    final towardsStart = obstacle == null
-        ? random.nextBool()
+    // Level with it, either side: two bots pushing into each other then
+    // don't always slip the same way, and keep pushing as they go.
+    final offset = obstacle == null
+        ? 0.0
         : pushingAcross
-            ? mover.center.dy < obstacle.center.dy
-            : mover.center.dx < obstacle.center.dx;
+            ? obstacle.center.dy - mover.center.dy
+            : obstacle.center.dx - mover.center.dx;
+    final towardsStart =
+        offset.abs() < _levelTolerance ? random.nextBool() : offset > 0;
     return pushingAcross
         ? (towardsStart ? ObjectState.up : ObjectState.down)
         : (towardsStart ? ObjectState.left : ObjectState.right);
@@ -123,6 +164,11 @@ class Bot extends Player {
     });
   }
 
+  /// Whether the bot should go for an enemy [distance] away instead of its
+  /// target, [targetDistance] away: only for one clearly nearer.
+  static bool prefers(double distance, {required double targetDistance}) =>
+      distance < targetDistance - _retargetMargin;
+
   /// Whether [mover], going [push], is past [obstacle], so it can turn back
   /// without walking into it again.
   static bool isPast(Rect mover, Rect obstacle, ObjectState push) =>
@@ -142,17 +188,28 @@ class Bot extends Player {
     _timeSinceDirectionChange += dt;
 
     if (_target == null || _target!.eliminated) {
-      _findClosestTarget();
+      _pickTarget();
+    }
+
+    // The last round is gone: let go of the trigger, or the shot goes round
+    // again and clicks on the empty gun.
+    if (gun.bullets == 0) {
+      currentStates.remove(ObjectState.shoot);
     }
 
     if (_detour != null) {
-      _detourLeft -= dt;
+      // Finishing a shot, the bot can't move: that isn't stepping aside.
+      if (!animation.isBlocked) {
+        _detourLeft -= dt;
+      }
       final obstacle = _obstacle;
       if (_detourLeft <= 0 ||
           (obstacle != null && isPast(footprint, obstacle, _push!))) {
         _endDetour();
       }
     } else if (_timeToAction <= 0) {
+      // An enemy that came nearer, maybe right in the way, comes first.
+      _pickTarget();
       _checkAndTurnToTarget();
       if (_target != null) {
         _chaseOrShoot();
@@ -184,7 +241,9 @@ class Bot extends Player {
     }
   }
 
-  void _findClosestTarget() {
+  /// Goes for the nearest enemy, but keeps the one it has unless another
+  /// is clearly nearer.
+  void _pickTarget() {
     double closestDistance = double.infinity;
     Player? closestPlayer;
 
@@ -198,7 +257,14 @@ class Bot extends Player {
       }
     }
 
-    _target = closestPlayer;
+    final target = _target;
+    if (target == null ||
+        target.eliminated ||
+        (closestPlayer != null &&
+            prefers(closestDistance,
+                targetDistance: position.distanceTo(target.position)))) {
+      _target = closestPlayer;
+    }
   }
 
   void _checkAndTurnToTarget() {
@@ -232,18 +298,48 @@ class Bot extends Player {
 
   void _stopAndShoot() {
     currentStates.clear();
-    _shootOrReload();
+    if (gun.bullets > 0) {
+      _timeToAction = shootingTime(weapon);
+      currentStates.add(ObjectState.shoot);
+    } else {
+      _sidestep();
+    }
   }
 
-  void _moveTowards(Player target) {
-    if (_timeSinceDirectionChange < _changeDirectionCooldown) return;
+  /// Steps off the target's line, up or down, before it reloads: there it
+  /// stands still for a while.
+  void _sidestep() {
+    _sidestepping = true;
+    _sidestepTurned = false;
+    _push = null;
+    _obstacle = null;
+    _detour = _random.nextBool() ? ObjectState.up : ObjectState.down;
+    _detourLeft = _minSidestepTime +
+        _random.nextDouble() * (_maxSidestepTime - _minSidestepTime);
+    currentStates.add(_detour!);
+  }
 
-    _timeToAction = _skill.reactionTime;
+  void _reload() {
+    _timeToAction = reloadingTime(weapon);
+    currentStates
+      ..clear()
+      ..add(ObjectState.reload);
+  }
+
+  /// When to think again after setting off: as quick as its skill says, at
+  /// this bot's pace, and a little late on top, never quite in step.
+  double get _reaction =>
+      _skill.reactionTime * _temper + _random.nextDouble() * _thinkJitter;
+
+  void _moveTowards(Player target) {
+    if (_timeSinceDirectionChange < _directionCooldown) return;
+
+    _timeToAction = _reaction;
     _timeSinceDirectionChange = 0;
 
     currentStates.clear();
 
-    if ((target.position.x - position.x).abs() > weapon.reach - _reachMargin) {
+    if ((target.position.x - position.x).abs() > weapon.reach - _closeIn) {
       currentStates.add(_towardsAcross(target));
     }
 
@@ -256,7 +352,7 @@ class Bot extends Player {
   /// Walks at a [target] hiding behind cover or a friend. Bumping into
   /// them, the bot steps round.
   void _goRoundCover(Player target) {
-    _timeToAction = _skill.reactionTime;
+    _timeToAction = _reaction;
     currentStates
       ..clear()
       ..add(_towardsAcross(target));
@@ -266,21 +362,10 @@ class Bot extends Player {
       target.position.x > position.x ? ObjectState.right : ObjectState.left;
 
   void _wanderRandomly() {
-    _timeToAction =
-        _skill.reactionTime + _random.nextDouble() * _maxExtraReactionTime;
+    _timeToAction = _reaction + _random.nextDouble() * _maxExtraReactionTime;
     currentStates
       ..clear()
       ..add(_movementActions[_random.nextInt(_movementActions.length)]);
-  }
-
-  void _shootOrReload() {
-    if (gun.bullets > 0) {
-      _timeToAction = shootingTime(weapon);
-      currentStates.add(ObjectState.shoot);
-    } else {
-      _timeToAction = reloadingTime(weapon);
-      currentStates.add(ObjectState.reload);
-    }
   }
 
   bool _hasOneLineWithTarget(PositionComponent target) =>
@@ -327,6 +412,13 @@ class Bot extends Player {
   }
 
   void _startDetour() {
+    // Off the line to reload, blocked both ways: it reloads where it is.
+    if (_sidestepping && _sidestepTurned) {
+      _endDetour();
+      return;
+    }
+    _sidestepTurned = _sidestepping;
+
     final across = [ObjectState.left, ObjectState.right]
         .where(currentStates.contains)
         .firstOrNull;
@@ -364,9 +456,15 @@ class Bot extends Player {
     _detour = null;
     _push = null;
     _obstacle = null;
+    if (_sidestepping) {
+      _sidestepping = false;
+      _reload();
+      return;
+    }
+
     // Thinks again at once about where to go.
     _timeToAction = 0;
-    _timeSinceDirectionChange = _changeDirectionCooldown;
+    _timeSinceDirectionChange = _directionCooldown;
   }
 
   /// The footprint of what the bot pushes against going [push], or null
