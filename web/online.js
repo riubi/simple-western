@@ -26,8 +26,8 @@
 
   // Gives the gathered candidates time to land in the SDP. A host on a
   // network that never answers STUN still gets a usable code: the wait
-  // ends with what is there.
-  var GATHER_TIMEOUT_MS = 8000;
+  // ends with what is there. Kept short — the code shows only after it.
+  var GATHER_TIMEOUT_MS = 2500;
 
   function wireChannel(peer, onOpen, onMessage, onClose) {
     peer.dc.onopen = function () { onOpen(); };
@@ -56,17 +56,24 @@
 
   function waitForIceGathered(peer) {
     return new Promise(function (resolve) {
-      if (peer.pc.iceGatheringState === 'complete') {
+      var finish = function (listener) {
+        if (listener) {
+          peer.pc.removeEventListener('icegatheringstatechange', listener);
+        }
+        clearTimeout(timer);
         resolve();
+      };
+      var timer = setTimeout(function () { finish(onGathered); }, GATHER_TIMEOUT_MS);
+      var onGathered = function () {
+        if (peer.pc.iceGatheringState === 'complete') {
+          finish(onGathered);
+        }
+      };
+      if (peer.pc.iceGatheringState === 'complete') {
+        finish(null);
         return;
       }
-      var timer = setTimeout(resolve, GATHER_TIMEOUT_MS);
-      peer.pc.addEventListener('icegatheringstatechange', function () {
-        if (peer.pc.iceGatheringState === 'complete') {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
+      peer.pc.addEventListener('icegatheringstatechange', onGathered);
     });
   }
 
