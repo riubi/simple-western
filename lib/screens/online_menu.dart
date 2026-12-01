@@ -23,10 +23,11 @@ import 'package:simple_western/screens/widgets/mode_switch.dart';
 import 'package:simple_western/screens/widgets/qr_scanner.dart';
 import 'package:simple_western/screens/widgets/roster_panel.dart';
 
-/// A guest goes from [joining], pasting or scanning the host's code, to
-/// [answering], showing its answer back, to [joined] once the host lets it
-/// in. By a room, it goes from the [rooms] on the list to the [roomCode] it
-/// types and [knocking] with it, to [joined].
+/// A host goes from the [pick] to [hosting]. A guest goes to the [rooms] on
+/// the list, and from there either to a room's [roomCode], [knocking] with
+/// it, or by the host's link to [joining], pasting or scanning it, and
+/// [answering], showing its answer back; either way to [joined] once the
+/// host lets it in. BACK goes a step back.
 enum _Step {
   pick,
   hosting,
@@ -83,6 +84,9 @@ class _OnlineMenuState extends State<OnlineMenu> {
       "That's a code of the other side,\nor no code at all.";
 
   static const _statusSize = 14.0;
+
+  /// The field a guest pastes the host's link in.
+  static const _fieldWidth = 480.0;
 
   /// The handover's column beside the code.
   static const _sideWidth = 360.0;
@@ -162,15 +166,82 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   @override
   void dispose() {
-    _stopWatchingMailbox();
-    _door?.close();
-    _listTimer?.cancel();
-    _endKnock();
-    if (!_started) {
-      _session?.close();
-    }
+    // The match keeps the channels.
+    _shutDown(keepSession: _started);
     _codeInput.dispose();
     super.dispose();
+  }
+
+  /// Stops all the lobby has running: the list, the waits on the site, the
+  /// room and, unless kept, the connection.
+  void _shutDown({bool keepSession = false}) {
+    _listTimer?.cancel();
+    _stopWatchingMailbox();
+    _endKnock();
+    _door?.close();
+    _door = null;
+    if (!keepSession) {
+      _closeSession();
+    }
+  }
+
+  /// Closes the connection quietly: its end is no news to this screen.
+  void _closeSession() {
+    final session = _session;
+    _session = null;
+    session?.onClosed = null;
+    session?.close();
+  }
+
+  /// Back to the pick, with nothing of the game put together left.
+  void _toPick() {
+    _shutDown();
+    setState(() {
+      _hostTransport = null;
+      _peerEntries.clear();
+      _invitingId = null;
+      _ownCode = null;
+      _listings = const [];
+      _roomsListed = null;
+      _chosenRoom = null;
+      _busy = false;
+      _scanning = false;
+      _answerMailed = false;
+      _error = null;
+      _codeInput.clear();
+      _setup = const MatchSetup(seed: 0, roster: []);
+      _step = _Step.pick;
+    });
+  }
+
+  void _back() {
+    switch (_step) {
+      case _Step.pick:
+        widget.onBack();
+      case _Step.hosting when _awaitingAnswer:
+        // An invite nobody answers is taken back, not the whole game.
+        _dropInvite();
+      case _Step.hosting || _Step.rooms || _Step.joined:
+        _toPick();
+      case _Step.roomCode:
+        _findRooms();
+      case _Step.knocking:
+        _cancelKnock();
+      case _Step.joining:
+        _closeSession();
+        _codeInput.clear();
+        _findRooms();
+      case _Step.answering:
+        // The host's link stays in the field, to try again.
+        _closeSession();
+        setState(() {
+          _step = _Step.joining;
+          _ownCode = null;
+          _answerMailed = false;
+          _busy = false;
+          _error = null;
+        });
+    }
   }
 
   void _host() {
@@ -178,7 +249,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
     final session = OnlineSession.host(transport);
     session.onPeerOpen = _onPeerOpen;
     session.onPeerClose = _onPeerClose;
-    _door = RoomDoor(
+    late final RoomDoor door;
+    door = RoomDoor(
       lobby: _lobby,
       transport: transport,
       nextPeerId: () => _nextPeerId++,
@@ -187,12 +259,13 @@ class _OnlineMenuState extends State<OnlineMenu> {
         if (mounted) setState(() {});
       },
       onGone: () {
-        if (mounted) {
+        if (mounted && _door == door) {
           setState(() =>
               _error = 'The room closed.\nOpen it again for more players.');
         }
       },
     );
+    _door = door;
     setState(() {
       _session = session;
       _hostTransport = transport;
@@ -255,12 +328,14 @@ class _OnlineMenuState extends State<OnlineMenu> {
   }
 
   Future<void> _openRoom() async {
+    final door = _door!;
     setState(() => _error = null);
     try {
-      await _door!.open();
+      await door.open();
     } catch (error) {
       debugPrint('Opening a room failed: $error');
-      if (mounted) {
+      // Not for a lobby left since.
+      if (mounted && _door == door) {
         setState(() =>
             _error = 'Could not open a room.\nInvite with a link instead.');
       }
@@ -535,6 +610,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
       _step = _Step.rooms;
       _chosenRoom = null;
       _busy = false;
+      _scanning = false;
       _error = error;
     });
     _listTimer?.cancel();
@@ -542,13 +618,12 @@ class _OnlineMenuState extends State<OnlineMenu> {
     _refreshRooms();
   }
 
-  void _leaveRooms() {
+  void _joinByLink() {
     _listTimer?.cancel();
     setState(() {
-      _step = _Step.pick;
+      _step = _Step.joining;
       _error = null;
-      _listings = const [];
-      _roomsListed = null;
+      _codeInput.clear();
     });
   }
 
@@ -690,9 +765,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
     }
 
     _endKnock();
-    session.onClosed = null;
-    session.close();
-    _session = null;
+    _closeSession();
     if (toList) {
       _findRooms(error: error);
     } else {
@@ -777,129 +850,130 @@ class _OnlineMenuState extends State<OnlineMenu> {
     final handingOver = _awaitingAnswer || _step == _Step.answering;
     // Only with a code out, and not while it connects.
     final canAnswer = _awaitingAnswer && code != null && !_busy;
+    // What there is to pick from runs down the board; the rest keep a row
+    // of buttons under them, as the local game's setup does.
+    final picking = _step == _Step.pick || _step == _Step.rooms;
 
     return GameMenu(
-      title: handingOver ? null : 'ONLINE GAME',
-      buttonAxis: handingOver ? Axis.horizontal : Axis.vertical,
-      content: handingOver
-          ? [_handover(code)]
-          : [
-              const GameText(
-                'Invite the other players:\n'
-                'the browsers connect to each other directly.',
-                fontSize: _statusSize,
-                align: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              if (_step == _Step.hosting) ...[
-                ModeSwitch(survival: _setup.survival, onToggle: _toggleMode),
-                const SizedBox(height: 16),
-                RosterPanel(
-                  roster: _setup.roster,
-                  myDriver: MatchSetup.hostDriver,
-                  teams: _setup.survival ? const [0] : const [0, 1],
-                  onCycleFighter: _setup.survival
-                      ? null
-                      : (id) => _edit((setup) => setup.cycledFighter(id)),
-                  onCycleWeapon: (id) =>
-                      _edit((setup) => setup.cycledWeapon(id)),
-                  onMoveTeam: _setup.survival ? null : _moveTeam,
-                  onRemove: _remove,
-                  // The host stays in its own game.
-                  canRemove: (entry) => entry.driver != MatchSetup.hostDriver,
-                ),
-                ..._roomLines(),
-              ],
-              if (_step == _Step.joined) ...[
-                ModeSwitch(survival: _setup.survival),
-                const SizedBox(height: 16),
-                RosterPanel(
-                  roster: _setup.roster,
-                  myDriver: _session?.myDriver ?? '',
-                  teams: _setup.survival ? const [0] : const [0, 1],
-                ),
-              ],
-              if (_step == _Step.rooms)
-                GameText(
-                  switch (_roomsListed) {
-                    null => 'Looking for rooms…',
-                    false => "Rooms need the game's site.\n"
-                        'Join with a link instead.',
-                    true when _listings.isEmpty => 'No rooms are open yet.',
-                    true => 'Pick a room, then type its code.',
-                  },
-                  fontSize: _statusSize,
-                  align: TextAlign.center,
-                ),
-              if (_step == _Step.roomCode && _chosenRoom != null) ...[
-                GameText(
-                  'Room ${_chosenRoom!.tag}: ${_seats(_chosenRoom!.info)}\n'
-                  'Type the code its host gave you:',
-                  fontSize: _statusSize,
-                  align: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 260,
-                  child: _CodeField(controller: _codeInput, hint: 'Room code'),
-                ),
-              ],
-              if (_step == _Step.joining)
-                SizedBox(
-                  width: 420,
-                  child: _CodeField(
-                    controller: _codeInput,
-                    hint: 'Paste the host link or code',
-                  ),
-                ),
-              if (_scanning)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SizedBox(
-                    width: 420,
-                    height: 240,
-                    child: QrScanner(onCode: _onScanned, onError: _onScanError),
-                  ),
-                ),
-              for (final line in _statusLines())
-                Padding(padding: const EdgeInsets.only(top: 12), child: line),
-            ],
+      title: handingOver ? null : _title,
+      buttonAxis: picking ? Axis.vertical : Axis.horizontal,
+      content: handingOver ? [_handover(code)] : _content(),
       buttons: {
-        if (_step == _Step.pick) 'HOST A GAME': _host,
-        if (_step == _Step.pick) 'FIND A ROOM': _findRooms,
-        if (_step == _Step.pick)
-          'JOIN A GAME': () => setState(() => _step = _Step.joining),
-        if (_step == _Step.rooms) ..._roomButtons(),
+        if (_step == _Step.pick) ...{
+          'HOST A GAME': _host,
+          'JOIN A GAME': _findRooms,
+        },
+        if (_step == _Step.rooms) ...{
+          ..._roomButtons(),
+          'JOIN BY LINK': _joinByLink,
+        },
         if (_step == _Step.roomCode) 'ENTER': _knock,
-        if (_step == _Step.joining && !_busy) 'GET THE ANSWER CODE': _join,
+        if (_step == _Step.joining && !_busy) 'JOIN': _join,
         if (_step == _Step.joining && !_busy && _canScan)
-          'SCAN THE HOST CODE': _openScanner,
-        if (_step == _Step.joining && _scanning)
-          'CLOSE THE CAMERA': _closeScanner,
+          'SCAN QR': _openScanner,
+        if (_step == _Step.joining && _scanning) 'CLOSE CAMERA': _closeScanner,
         if (_step == _Step.hosting && !_awaitingAnswer) ...{
-          if (!_setup.isFull) 'INVITE A PLAYER': _invite,
-          if (_door?.room == null && !(_door?.opening ?? false))
-            'OPEN A ROOM': _openRoom,
-          if (_door?.room != null)
-            'CLOSE THE ROOM': () => setState(_door!.close),
+          if (!_setup.isFull) 'INVITE': _invite,
           if (!_setup.isFull) 'ADD BOT': _addBot,
           if (_canStart) 'START': _start,
         },
-        // A row of them under the code: the labels stay short.
         if (canAnswer) 'CONNECT': _acceptAnswer,
         if (canAnswer && _scanAvailable)
           (_scanning ? 'SHOW QR' : 'SCAN'):
               _scanning ? _closeScanner : _openScanner,
-        'BACK': switch (_step) {
-          _Step.rooms => _leaveRooms,
-          _Step.roomCode => _findRooms,
-          _Step.knocking => _cancelKnock,
-          // An invite nobody answers is taken back, not the whole lobby.
-          _ => _awaitingAnswer ? _dropInvite : widget.onBack,
-        },
+        'BACK': _back,
       },
     );
   }
+
+  String get _title => switch (_step) {
+        _Step.rooms => 'JOIN A GAME',
+        _Step.joining || _Step.answering => 'JOIN BY LINK',
+        _Step.roomCode || _Step.knocking => 'ROOM ${_chosenRoom?.tag ?? ''}',
+        _Step.pick || _Step.hosting || _Step.joined => 'ONLINE GAME',
+      };
+
+  List<Widget> _content() {
+    final room = _chosenRoom;
+    final teams = _setup.survival ? const [0] : const [0, 1];
+    return [
+      ...switch (_step) {
+        _Step.hosting => [
+            ModeSwitch(survival: _setup.survival, onToggle: _toggleMode),
+            const SizedBox(height: 16),
+            RosterPanel(
+              roster: _setup.roster,
+              myDriver: MatchSetup.hostDriver,
+              teams: teams,
+              onCycleFighter: _setup.survival
+                  ? null
+                  : (id) => _edit((setup) => setup.cycledFighter(id)),
+              onCycleWeapon: (id) => _edit((setup) => setup.cycledWeapon(id)),
+              onMoveTeam: _setup.survival ? null : _moveTeam,
+              onRemove: _remove,
+              // The host stays in its own game.
+              canRemove: (entry) => entry.driver != MatchSetup.hostDriver,
+            ),
+            const SizedBox(height: 16),
+            _RoomPanel(
+              door: _door,
+              onOpen: _openRoom,
+              onClose: () => setState(_door!.close),
+            ),
+          ],
+        _Step.joined => [
+            ModeSwitch(survival: _setup.survival),
+            const SizedBox(height: 16),
+            RosterPanel(
+              roster: _setup.roster,
+              myDriver: _session?.myDriver ?? '',
+              teams: teams,
+            ),
+          ],
+        _Step.rooms => [
+            _status(switch (_roomsListed) {
+              null => 'Looking for open rooms…',
+              false => "No room list here:\njoin by the host's link.",
+              true when _listings.isEmpty => 'No rooms are open yet.',
+              true => 'Pick a room, then type its code.',
+            }),
+          ],
+        _Step.roomCode when room != null => [
+            _status('${_seats(room.info)}\nType the code its host gave you:'),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: 260,
+              child: _CodeField(controller: _codeInput, hint: 'Room code'),
+            ),
+          ],
+        _Step.joining => [
+            _status(widget.isTouchDevice
+                ? 'Paste the link the host sent you,\nor scan its QR.'
+                : 'Paste the link the host sent you.'),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: _fieldWidth,
+              child: _CodeField(controller: _codeInput, hint: 'Host link'),
+            ),
+            if (_scanning)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SizedBox(
+                  width: _fieldWidth,
+                  height: 240,
+                  child: QrScanner(onCode: _onScanned, onError: _onScanError),
+                ),
+              ),
+          ],
+        _ => const <Widget>[],
+      },
+      for (final line in _statusLines())
+        Padding(padding: const EdgeInsets.only(top: 12), child: line),
+    ];
+  }
+
+  static Widget _status(String text) =>
+      GameText(text, fontSize: _statusSize, align: TextAlign.center);
 
   /// This device's code beside what to do with it: the QR, or the camera
   /// that scans the answer to it, on a phone; a box to copy on a desktop.
@@ -966,8 +1040,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
             children: [
-              GameText(explanation,
-                  fontSize: _statusSize, align: TextAlign.center),
+              _status(explanation),
               if (touch && shown != null)
                 TapText(
                   hosting ? 'COPY THE LINK' : 'COPY',
@@ -984,29 +1057,6 @@ class _OnlineMenuState extends State<OnlineMenu> {
     );
   }
 
-  /// The host's room, and who is on the way in through it.
-  List<Widget> _roomLines() {
-    final door = _door;
-    final room = door?.room;
-    final code = door?.code;
-    return [
-      if (door?.opening ?? false)
-        const GameText('Opening the room…',
-            fontSize: _statusSize, align: TextAlign.center),
-      if (room != null && code != null) ...[
-        const SizedBox(height: 12),
-        GameText('Room ${room.tag} is on the list. Its code:',
-            fontSize: _statusSize, align: TextAlign.center),
-        // A plain face: the pixel one draws S like 5.
-        GameText(RoomCode.format(code),
-            fontSize: 32, fontFamily: null, align: TextAlign.center),
-        if (door!.hasGuestsComing)
-          const GameText('A player is coming in…',
-              fontSize: _statusSize, align: TextAlign.center),
-      ],
-    ];
-  }
-
   /// What is going on, and what went wrong.
   List<Widget> _statusLines() {
     final waiting = switch (_step) {
@@ -1020,10 +1070,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
     };
     final error = _error;
     return [
-      if (waiting != null)
-        GameText(waiting, fontSize: _statusSize, align: TextAlign.center),
-      if (error != null)
-        GameText(error, fontSize: _statusSize, align: TextAlign.center),
+      if (waiting != null) _status(waiting),
+      if (error != null) _status(error),
     ];
   }
 
@@ -1046,6 +1094,80 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   void _addBot() => _edit((setup) =>
       setup.added(MatchSetup.botDriver, team: _setup.survival ? 0 : null));
+}
+
+/// The host's room, in a box under the roster: how to open one, or, once
+/// it is on the list, its code for the players who find it there. It is as
+/// wide as both teams' cards, even under a survival's one column, so its
+/// lines don't wrap.
+class _RoomPanel extends StatelessWidget {
+  static final _width = RosterPanel.widthOf(2);
+  static const _textSize = 14.0;
+
+  /// A plain face: the pixel one draws S like 5.
+  static const _codeSize = 28.0;
+
+  final RoomDoor? door;
+  final VoidCallback onOpen;
+  final VoidCallback onClose;
+
+  const _RoomPanel({
+    required this.door,
+    required this.onOpen,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final room = door?.room;
+    final code = door?.code;
+    final opening = door?.opening ?? false;
+    final open = room != null && code != null;
+
+    return Container(
+      width: _width,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: RosterPanel.cardFill,
+        border: Border.all(
+            color: GameMenu.dimFrameColor, width: RosterPanel.cardFrameWidth),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (open) ...[
+                  GameText('Room ${room.tag} is listed. Its code:',
+                      fontSize: _textSize, align: TextAlign.center),
+                  GameText(RoomCode.format(code),
+                      fontSize: _codeSize,
+                      fontFamily: null,
+                      align: TextAlign.center),
+                  if (door!.hasGuestsComing)
+                    const GameText('A player is coming in…',
+                        fontSize: _textSize, align: TextAlign.center),
+                ] else
+                  GameText(
+                      opening
+                          ? 'Opening the room…'
+                          : 'Open a room: players find it\n'
+                              'on the list and join by its code.',
+                      fontSize: _textSize,
+                      align: TextAlign.center),
+              ],
+            ),
+          ),
+          if (open)
+            CardAction('CLOSE ROOM', onTap: onClose)
+          else if (!opening)
+            CardAction('OPEN ROOM', onTap: onOpen),
+        ],
+      ),
+    );
+  }
 }
 
 /// The QR a phone shows the other phone's camera: the invite link, or the

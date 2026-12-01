@@ -22,11 +22,17 @@ class RosterPanel extends StatelessWidget {
 
   /// Every card is as wide, so the teams line up whoever is in them.
   static const _cardWidth = 360.0;
-  static const _cardFrameWidth = 2.0;
   static const _teamEdgeWidth = 4.0;
-  static const _cardFill = Color(0x26000000);
+
+  /// A card's frame and fill, for the other boxes beside the cards too.
+  static const cardFrameWidth = 2.0;
+  static const cardFill = Color(0x26000000);
   static const _columnGap = 24.0;
   static const _rowGap = 8.0;
+
+  /// How wide the panel is with [teams] columns of cards.
+  static double widthOf(int teams) =>
+      teams * _cardWidth + (teams - 1) * _columnGap;
 
   final List<RosterEntry> roster;
 
@@ -115,12 +121,12 @@ class RosterPanel extends StatelessWidget {
     final remove = onRemove;
 
     const edge =
-        BorderSide(color: GameMenu.dimFrameColor, width: _cardFrameWidth);
+        BorderSide(color: GameMenu.dimFrameColor, width: cardFrameWidth);
     return Container(
       width: _cardWidth,
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
       decoration: BoxDecoration(
-        color: _cardFill,
+        color: cardFill,
         border: Border(
           left: BorderSide(color: entry.side.color, width: _teamEdgeWidth),
           top: edge,
@@ -155,9 +161,10 @@ class RosterPanel extends StatelessWidget {
               ],
             ),
           ),
-          if (moveTeam != null) _Action('<->', onTap: () => moveTeam(entry.id)),
+          if (moveTeam != null)
+            CardAction('<->', onTap: () => moveTeam(entry.id)),
           if (remove != null && (canRemove?.call(entry) ?? true))
-            _Action('X', onTap: () => remove(entry.id)),
+            CardAction('X', onTap: () => remove(entry.id)),
         ],
       ),
     );
@@ -203,13 +210,13 @@ class _Choice extends StatelessWidget {
 
 /// A small framed button on a card, such as to move the fighter to the
 /// other team.
-class _Action extends StatelessWidget {
+class CardAction extends StatelessWidget {
   static const _fontSize = 14.0;
 
   final String label;
   final VoidCallback onTap;
 
-  const _Action(this.label, {required this.onTap});
+  const CardAction(this.label, {required this.onTap, super.key});
 
   @override
   Widget build(BuildContext context) => MouseRegion(
@@ -222,7 +229,7 @@ class _Action extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border.all(
                   color: GameMenu.dimFrameColor,
-                  width: RosterPanel._cardFrameWidth),
+                  width: RosterPanel.cardFrameWidth),
             ),
             child: GameText(label, fontSize: _fontSize),
           ),

@@ -45,11 +45,13 @@ class _FakeHost implements HostTransport {
   @override
   void sendTo(int id, String message) {}
 
+  bool closedAll = false;
+
   @override
   void closePeer(int id) => closed.add(id);
 
   @override
-  void close() {}
+  void close() => closedAll = true;
 }
 
 class _FakeGuest implements PeerTransport {
@@ -66,11 +68,13 @@ class _FakeGuest implements PeerTransport {
   @override
   Future<String> join(String offerSdp) => (answer = Completer()).future;
 
+  bool closed = false;
+
   @override
   void send(String message) {}
 
   @override
-  void close() {}
+  void close() => closed = true;
 }
 
 class _FakeHostedRoom extends HostedRoom {
@@ -189,12 +193,14 @@ void main() {
   late _FakeGuest guest;
   late _FakeLobby lobby;
   late int joins;
+  late int backs;
 
   setUp(() {
     host = _FakeHost();
     guest = _FakeGuest();
     lobby = _FakeLobby();
     joins = 0;
+    backs = 0;
   });
 
   Future<void> openMenu(WidgetTester tester, {bool touch = true}) =>
@@ -202,7 +208,7 @@ void main() {
         home: OnlineMenu(
           isTouchDevice: touch,
           onStart: (_, __) {},
-          onBack: () {},
+          onBack: () => backs++,
           hostTransport: () => host,
           peerTransport: () {
             joins++;
@@ -225,7 +231,7 @@ void main() {
 
   /// Hosts a game and puts an invite out, its code made.
   Future<void> inviteOne(WidgetTester tester, {required int id}) async {
-    await tap(tester, 'INVITE A PLAYER');
+    await tap(tester, 'INVITE');
     host.offers[id]!.complete(_sdp);
     await land(tester);
   }
@@ -236,9 +242,11 @@ void main() {
       {Uint8List? secret, bool touch = true}) async {
     await openMenu(tester, touch: touch);
     await tap(tester, 'JOIN A GAME');
+    await land(tester);
+    await tap(tester, 'JOIN BY LINK');
     await tester.enterText(find.byType(TextField),
         OnlineCode.encode(_sdp, OnlineCode.hostType, mailbox: secret));
-    await tap(tester, 'GET THE ANSWER CODE');
+    await tap(tester, 'JOIN');
   }
 
   /// The mailbox secret the invite a desktop shows carries.
@@ -305,7 +313,7 @@ void main() {
       (tester) async {
     await askForAnswer(tester);
     expect(find.text('Making the answer…'), findsOneWidget);
-    expect(find.text('GET THE ANSWER CODE'), findsNothing);
+    expect(find.text('JOIN'), findsNothing);
     expect(joins, 1);
   });
 
@@ -482,12 +490,105 @@ void main() {
     expect(find.text('Send this answer\nback to the host.'), findsOneWidget);
   });
 
+  group('BACK', () {
+    testWidgets('leaves the host lobby for the pick, letting the game go',
+        (tester) async {
+      await openMenu(tester, touch: false);
+      await tap(tester, 'HOST A GAME');
+      await tap(tester, 'OPEN ROOM');
+      await land(tester);
+      await inviteOne(tester, id: 1);
+
+      // The invite first, then the lobby.
+      await tap(tester, 'BACK');
+      expect(find.text('INVITE'), findsOneWidget);
+      await tap(tester, 'BACK');
+      expect(find.text('HOST A GAME'), findsOneWidget);
+      expect(backs, 0);
+      expect(host.closedAll, isTrue);
+      expect(lobby.room!.closed, isTrue);
+      expect(lobby.watching, isEmpty);
+
+      await tap(tester, 'BACK');
+      expect(backs, 1);
+    });
+
+    testWidgets('a host that came back hosts afresh', (tester) async {
+      await openMenu(tester);
+      await tap(tester, 'HOST A GAME');
+      await tap(tester, 'ADD BOT');
+      expect(find.text('BOT'), findsOneWidget);
+      await tap(tester, 'BACK');
+
+      await tap(tester, 'HOST A GAME');
+      expect(find.text('BOT'), findsNothing);
+      expect(find.text('YOU'), findsOneWidget);
+    });
+
+    testWidgets('steps back from the link to the list, then the pick',
+        (tester) async {
+      await openMenu(tester, touch: false);
+      await tap(tester, 'JOIN A GAME');
+      await land(tester);
+      await tap(tester, 'JOIN BY LINK');
+      expect(find.byType(TextField), findsOneWidget);
+
+      await tap(tester, 'BACK');
+      expect(find.text('JOIN BY LINK'), findsOneWidget);
+      await tap(tester, 'BACK');
+      expect(find.text('HOST A GAME'), findsOneWidget);
+      expect(backs, 0);
+    });
+
+    testWidgets('takes a guest from its answer back to the link',
+        (tester) async {
+      await askForAnswer(tester, touch: false);
+      guest.answer.complete(_sdp);
+      await land(tester);
+
+      await tap(tester, 'BACK');
+      expect(guest.closed, isTrue);
+      expect(find.text('JOIN'), findsOneWidget);
+      // The host's link is there to try again.
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isNotEmpty);
+      // Its connection's end is no news.
+      guest.onClose!();
+      await tester.pump();
+      expect(
+          find.textContaining('connection to the host closed'), findsNothing);
+    });
+
+    testWidgets('takes a guest let in out of the game', (tester) async {
+      await askForAnswer(tester);
+      guest.answer.complete(_sdp);
+      await land(tester);
+      guest.onMessage!(OnlineMessage.encodeRoster(const MatchSetup(
+        seed: 0,
+        roster: [
+          RosterEntry(
+              id: 0,
+              fighter: Fighter.drifter,
+              team: 0,
+              driver: MatchSetup.hostDriver),
+        ],
+      )));
+      await tester.pump();
+      expect(find.text('Waiting for the host to start…'), findsOneWidget);
+
+      await tap(tester, 'BACK');
+      expect(guest.closed, isTrue);
+      expect(find.text('HOST A GAME'), findsOneWidget);
+      expect(backs, 0);
+    });
+  });
+
   group('rooms', () {
     /// Hosts a game and puts it on the list.
     Future<void> openRoom(WidgetTester tester) async {
       await openMenu(tester, touch: false);
       await tap(tester, 'HOST A GAME');
-      await tap(tester, 'OPEN A ROOM');
+      await tap(tester, 'OPEN ROOM');
       await land(tester);
     }
 
@@ -512,11 +613,10 @@ void main() {
       await openRoom(tester);
       expect(lobby.openedWith,
           const RoomInfo(survival: false, players: 1, capacity: 8));
-      expect(
-          find.text('Room 3FA9C0FF is on the list. Its code:'), findsOneWidget);
+      expect(find.text('Room 3FA9C0FF is listed. Its code:'), findsOneWidget);
       expect(shownRoomCode(tester), isNotEmpty);
-      expect(find.text('OPEN A ROOM'), findsNothing);
-      expect(find.text('CLOSE THE ROOM'), findsOneWidget);
+      expect(find.text('OPEN ROOM'), findsNothing);
+      expect(find.text('CLOSE ROOM'), findsOneWidget);
     });
 
     testWidgets('a knock with the right code comes in', (tester) async {
@@ -572,7 +672,7 @@ void main() {
       lobby.openFails = true;
       await openRoom(tester);
       expect(find.textContaining('Could not open a room.'), findsOneWidget);
-      expect(find.text('OPEN A ROOM'), findsOneWidget);
+      expect(find.text('OPEN ROOM'), findsOneWidget);
     });
 
     testWidgets('a knock with a wrong code is turned away', (tester) async {
@@ -667,7 +767,7 @@ void main() {
       lobby.onGone!();
       await tester.pump();
       expect(find.textContaining('The room closed.'), findsOneWidget);
-      expect(find.text('OPEN A ROOM'), findsOneWidget);
+      expect(find.text('OPEN ROOM'), findsOneWidget);
     });
 
     /// Opens the list, picks the room and knocks with [code].
@@ -681,7 +781,7 @@ void main() {
 
     Future<void> findRooms(WidgetTester tester) async {
       await openMenu(tester, touch: false);
-      await tap(tester, 'FIND A ROOM');
+      await tap(tester, 'JOIN A GAME');
       await land(tester);
     }
 
@@ -801,8 +901,8 @@ void main() {
         (tester) async {
       lobby.listFails = true;
       await findRooms(tester);
-      expect(
-          find.textContaining("Rooms need the game's site."), findsOneWidget);
+      expect(find.textContaining('No room list here'), findsOneWidget);
+      expect(find.text('JOIN BY LINK'), findsOneWidget);
     });
 
     testWidgets('the list keeps the rooms in their places', (tester) async {
