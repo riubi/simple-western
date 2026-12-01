@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
@@ -63,6 +64,59 @@ void main() {
           rebuilt,
           contains('a=candidate:3340329988 1 udp 1677729535 '
               '93.125.107.254 57242 typ srflx raddr 0.0.0.0 rport 0'));
+    });
+
+    test('a code carries the mailbox secret along', () {
+      final secret = Uint8List.fromList(List.generate(16, (i) => i * 7));
+      final packed = OnlineCode.read(
+          OnlineCode.encode(chromeSdp, OnlineCode.hostType, mailbox: secret),
+          OnlineCode.hostType);
+      expect(packed.mailbox, secret);
+      expect(
+          packed.sdp,
+          OnlineCode.decode(OnlineCode.encode(chromeSdp, OnlineCode.hostType),
+              OnlineCode.hostType));
+
+      // A session description the packer doesn't know goes as JSON.
+      final json = OnlineCode.read(
+          OnlineCode.encode(sdp, OnlineCode.hostType, mailbox: secret),
+          OnlineCode.hostType);
+      expect(json.mailbox, secret);
+      expect(json.sdp, sdp);
+    });
+
+    test('a code without a mailbox has none', () {
+      expect(
+          OnlineCode.read(OnlineCode.encode(chromeSdp, OnlineCode.hostType),
+                  OnlineCode.hostType)
+              .mailbox,
+          isNull);
+      expect(
+          OnlineCode.read(OnlineCode.encode(sdp, OnlineCode.hostType),
+                  OnlineCode.hostType)
+              .mailbox,
+          isNull);
+    });
+
+    test('the mailbox rides after all that older copies read', () {
+      final secret = Uint8List(16);
+      final without =
+          base64Url.decode(OnlineCode.encode(chromeSdp, OnlineCode.hostType));
+      final withMailbox = base64Url.decode(
+          OnlineCode.encode(chromeSdp, OnlineCode.hostType, mailbox: secret));
+      // Older copies read the bytes of a code without one, and stop there.
+      expect(withMailbox.sublist(0, without.length), without);
+      expect(withMailbox.length, without.length + 2 + secret.length);
+    });
+
+    test('a cut-off mailbox is none, the code still good', () {
+      final bytes = base64Url.decode(OnlineCode.encode(
+          chromeSdp, OnlineCode.hostType,
+          mailbox: Uint8List(16)));
+      final cut = base64Url.encode(bytes.sublist(0, bytes.length - 4));
+      final read = OnlineCode.read(cut, OnlineCode.hostType);
+      expect(read.mailbox, isNull);
+      expect(read.sdp, contains('a=ice-ufrag:9CXY'));
     });
 
     test('a packed answer answers as active', () {

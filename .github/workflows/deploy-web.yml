@@ -100,6 +100,20 @@ jobs:
         env:
           SITE_URL: https://western.clu.by
 
+      # The online lobby's answers and rooms go through lobby.php (PHP 7.1+);
+      # without PHP the answers still go by hand and links still work, so a
+      # site that doesn't run it is a warning.
+      - name: Check the site runs the lobby
+        run: |
+          reply=$(curl -s --max-time 30 "$SITE_URL/lobby.php" || true)
+          if [ "$reply" = '{"lobby":1}' ]; then
+            echo "The site runs lobby.php."
+          else
+            echo "::warning::$SITE_URL/lobby.php did not answer as it should: online answers go by hand and there are no rooms. It answered: ${reply:0:200}"
+          fi
+        env:
+          SITE_URL: https://western.clu.by
+
       # Runs only when the upload worked but the site didn't change. Prints the
       # folders up to two levels below the FTP home folder and every index.html
       # and main.dart.js with its size and date: the site's root is the folder

@@ -1,5 +1,7 @@
-// WebRTC glue for online games, without any server: the players swap the
-// codes the Dart side shows them by hand. The codes are the session
+// WebRTC glue for online games, without a signaling server: the codes the
+// Dart side shows stand in for one. The host's invite goes to the guest by
+// hand; the guest's answer comes back through the site's lobby
+// (lobby.js), or by hand where there is none. The codes are the session
 // descriptions with the ICE candidates already gathered inside, so each
 // side's code is complete and no trickle channel is needed.
 //

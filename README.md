@@ -16,9 +16,16 @@ Pick one or two players in the lobby with `< 1 PLAYER >`.
 - **Duel**: alone against a bot, or two players against each other.
 - **Survival**: alone or together, hold the town's main street against waves of bandits, each bigger and quicker
   than the last. You get some health and a full clip back between waves.
-- **Online Duel** (in a browser): two players on two devices, connected directly over WebRTC — there is no server.
-  One player hosts and sends the shown code to the other (any messenger works); the guest pastes it, sends the
-  answer code back, and the host pastes that. The duel starts as soon as the browsers connect.
+- **Online Duel** (in a browser): two players on two devices, connected directly over WebRTC. One player hosts
+  and sends the invite link to the other (any messenger works, or the other phone scans the QR). The guest's answer
+  comes back by itself through the site's lobby (`web/lobby.php`), sealed with a key only the invite carries, so
+  the site sees nothing but ciphertext for a few minutes. Where the lobby doesn't run, the guest sends the answer
+  code back and the host pastes it. The duel starts as soon as the browsers connect.
+
+  A host can also **open a room**: it shows up in the other players' **FIND A ROOM** list (mode and seats only),
+  and they come in with the six-character room code the host gives them, no link needed. The code is checked by
+  the host's browser and travels sealed to it, so the site never sees it; the site caps how many
+  knocks a room takes, which keeps codes from being guessed.
 
 Red **powder barrels**, marked with a cross, blow up when shot: everyone near is hurt, the cover around takes a
 beating and the barrels nearby go up too. Plain wooden barrels only break.
