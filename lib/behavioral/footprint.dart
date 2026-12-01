@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/collisions.dart';
@@ -18,5 +19,14 @@ extension Footprint on PositionComponent {
       hitbox.width,
       hitbox.height,
     );
+  }
+}
+
+extension Distance on Rect {
+  /// How far [point] is from the rectangle: 0 when it is in it.
+  double distanceTo(Offset point) {
+    final dx = max(0.0, max(left - point.dx, point.dx - right));
+    final dy = max(0.0, max(top - point.dy, point.dy - bottom));
+    return sqrt(dx * dx + dy * dy);
   }
 }

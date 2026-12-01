@@ -12,7 +12,8 @@ enum Sound {
   hit('bullet-delivery.mp3', .75),
   reload('gun-reload.mp3', .45),
   emptyClip('gun-empty-clip.mp3', .55),
-  death('man-death.mp3', .9);
+  death('man-death.mp3', .9),
+  explosion('explosion.mp3', .9);
 
   const Sound(this.file, this.volume);
 

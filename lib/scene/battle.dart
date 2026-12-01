@@ -6,19 +6,22 @@ import 'package:simple_western/behavioral/borderable.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/outside_shade.dart';
 import 'package:simple_western/interface/player_bars.dart';
 import 'package:simple_western/object/breakable_object.dart';
 import 'package:simple_western/object/common_object.dart';
+import 'package:simple_western/object/crow.dart';
+import 'package:simple_western/object/explosive_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
 import 'package:simple_western/object/scenery.dart';
 import 'package:simple_western/scene/battle_map.dart';
+import 'package:simple_western/scene/wind.dart';
 
-enum _Side { left, right }
-
-/// The arena: its borders, the cover, the plants and the players.
+/// The arena: its borders, the cover, the plants, the crows, the wind and
+/// the players.
 class Battle extends PositionComponent with Borderable {
   static const _firstRow = 80.0;
   static const _rowStep = 40.0;
@@ -51,6 +54,17 @@ class Battle extends PositionComponent with Borderable {
   /// Room kept between restored cover and anyone standing by its spot.
   static const _restoreRoom = 2.0;
 
+  /// How many flocks of crows sit about the arena at the start, how many
+  /// crows a flock has at most and how close together they sit. They keep
+  /// far enough from the fighters not to fly off at once.
+  static const _flocks = 2;
+  static const _flockSize = 3;
+  static const _flockSpread = 14.0;
+  static const _crowRoom = 70.0;
+
+  /// How many crows land between survival waves, at most.
+  static const _landingCrows = 3;
+
   /// How long a fallen bandit lies before it blinks out, and how.
   static const _fallenLieTime = 2.0;
   static const _blinkTime = .12;
@@ -80,13 +94,13 @@ class Battle extends PositionComponent with Borderable {
 
   BattleMap get map => _map;
 
-  /// Where the player in [row] of the left or the right team stands at the
-  /// start, in an arena [width] wide.
-  static Rect startOf(double width, {required bool left, required int row}) {
+  /// Where the player in [row] of [team] stands at the start, in an arena
+  /// [width] wide.
+  static Rect startOf(double width, {required Team team, required int row}) {
     final playerSize = Player.standingSize;
     final wallGap = width * _teamColumn;
     return Rect.fromLTWH(
-      left ? wallGap : width - wallGap - playerSize.x,
+      team == Team.left ? wallGap : width - wallGap - playerSize.x,
       _firstRow + row * _rowStep,
       playerSize.x,
       playerSize.y,
@@ -95,8 +109,8 @@ class Battle extends PositionComponent with Borderable {
 
   @override
   Future<void> onLoad() async {
-    _placeTeam(_leftTeam, _Side.left);
-    _placeTeam(_rightTeam, _Side.right);
+    _placeTeam(_leftTeam, Team.left);
+    _placeTeam(_rightTeam, Team.right);
 
     for (final (kind, position) in _map.layout(size.x)) {
       _cover.add((kind, position, _solid(position, kind)));
@@ -109,8 +123,10 @@ class Battle extends PositionComponent with Borderable {
       ..._decalsAround(cover),
       ...cover,
       ...plants,
-      ..._sceneryOutside(_Side.left),
-      ..._sceneryOutside(_Side.right),
+      ..._sceneryOutside(Team.left),
+      ..._sceneryOutside(Team.right),
+      ..._crowsAround(cover),
+      Wind(size),
       ..._leftTeam,
       ..._rightTeam,
       OutsideShade(size, priority: _shadePriority),
@@ -119,10 +135,13 @@ class Battle extends PositionComponent with Borderable {
     await super.onLoad();
   }
 
+  /// Both teams' fighters.
+  Iterable<Player> get _everyone => _leftTeam.followedBy(_rightTeam);
+
   @override
   void update(double dt) {
     final living = [
-      for (final player in [..._leftTeam, ..._rightTeam])
+      for (final player in _everyone)
         if (!player.eliminated) player,
     ];
     _props.removeWhere((prop) => prop.isRemoved);
@@ -169,11 +188,12 @@ class Battle extends PositionComponent with Borderable {
     ));
   }
 
-  /// Puts back the cover bullets broke, in a puff of dust, where nobody
-  /// stands in the way. The wreck it left goes.
+  /// Puts back the cover bullets broke or blasts blew up, in a puff of
+  /// dust, where nobody stands in the way. The wreck it left goes, soot and
+  /// all.
   void restoreCover() {
     final living = [
-      for (final player in [..._leftTeam, ..._rightTeam])
+      for (final player in _everyone)
         if (!player.eliminated) player.footprint,
     ];
     for (var i = 0; i < _cover.length; i++) {
@@ -199,18 +219,33 @@ class Battle extends PositionComponent with Borderable {
         restored,
         PixelEffects.dust(Vector2(spot.center.dx, spot.bottom),
             // In front of the restored piece, which sorts by its bottom.
-            priority: Prioritized.topPriority + spot.bottom.toInt() + 1,
+            priority: Prioritized.atGround(spot.bottom) + 1,
             count: 8,
             spread: spot.width / 2),
       ]);
     }
   }
 
-  void _placeTeam(Set<Player> team, _Side side) {
+  /// Brings a few crows flying in to land where nobody stands, as after a
+  /// survival wave, when the street goes quiet. Only for the eye, so each
+  /// screen picks its own.
+  void landCrows() {
+    final random = Random();
+    final count = 1 + random.nextInt(_landingCrows);
+    final taken = _crowRoomAround([
+      for (final child in children)
+        if (child is CommonObject) child.footprint,
+    ]);
+    for (final spot in _freeSpots(count, taken, random)) {
+      add(Crow.landing(spot, fromLeft: random.nextBool(), random: random));
+    }
+  }
+
+  void _placeTeam(Set<Player> players, Team team) {
     var row = 0;
-    for (final player in team) {
-      final start = startOf(size.x, left: side == _Side.left, row: row++);
-      if (side == _Side.right) {
+    for (final player in players) {
+      final start = startOf(size.x, team: team, row: row++);
+      if (team == Team.right) {
         player.turnLeft();
       }
 
@@ -227,7 +262,7 @@ class Battle extends PositionComponent with Borderable {
     final taken = [
       for (final piece in cover)
         _footprint(piece.position, piece.asset).inflate(_plantMargin),
-      for (final player in [..._leftTeam, ..._rightTeam])
+      for (final player in _everyone)
         (player.position.toOffset() & player.size.toSize()).inflate(teamMargin),
     ];
     var placed = 0;
@@ -281,11 +316,62 @@ class Battle extends PositionComponent with Borderable {
     }
   }
 
-  /// Props outside a wall, to frame the arena: where the map's setting puts
-  /// them, or else of its kinds scattered at random.
-  Iterable<Scenery> _sceneryOutside(_Side side) sync* {
+  /// Flocks of crows on the ground, away from the cover and the fighters.
+  Iterable<Crow> _crowsAround(List<CommonObject> cover) sync* {
+    final taken = _crowRoomAround([
+      for (final piece in cover) _footprint(piece.position, piece.asset),
+    ]);
+    for (final spot in _freeSpots(_flocks, taken, _random)) {
+      final crows = 1 + _random.nextInt(_flockSize);
+      for (var i = 0; i < crows; i++) {
+        yield Crow(
+          Vector2(
+            (spot.x + (_random.nextDouble() * 2 - 1) * _flockSpread)
+                .roundToDouble(),
+            (spot.y + (_random.nextDouble() * 2 - 1) * _flockSpread / 2)
+                .roundToDouble(),
+          ),
+          facesLeft: _random.nextBool(),
+        );
+      }
+    }
+  }
+
+  /// What crows keep clear of: [solids], and every living fighter by
+  /// enough not to be startled.
+  List<Rect> _crowRoomAround(List<Rect> solids) => [
+        for (final solid in solids) solid.inflate(_flockSpread),
+        for (final player in _everyone)
+          if (!player.eliminated) player.footprint.inflate(_crowRoom),
+      ];
+
+  /// Up to [count] spots on the ground inside the arena, clear of [taken]
+  /// and of each other.
+  Iterable<Vector2> _freeSpots(
+      int count, List<Rect> taken, Random random) sync* {
+    final margin = _flockSpread * 2;
+    var found = 0;
+    for (var attempt = 0; found < count && attempt < 40; attempt++) {
+      final spot = Offset(
+        margin + random.nextDouble() * (size.x - margin * 2),
+        margin + random.nextDouble() * (size.y - margin * 2),
+      );
+      final room = Rect.fromCenter(
+          center: spot, width: _flockSpread * 2, height: _flockSpread);
+      if (taken.any(room.overlaps)) {
+        continue;
+      }
+      taken.add(room.inflate(_flockSpread));
+      found++;
+      yield Vector2(spot.dx.roundToDouble(), spot.dy.roundToDouble());
+    }
+  }
+
+  /// Props outside [side]'s wall, to frame the arena: where the map's
+  /// setting puts them, or else of its kinds scattered at random.
+  Iterable<Scenery> _sceneryOutside(Team side) sync* {
     for (final (kind, out, y) in _map.setting.frame) {
-      final x = side == _Side.left ? -out - kind.hitbox.$1 : size.x + out;
+      final x = side == Team.left ? -out - kind.hitbox.$1 : size.x + out;
       yield Scenery(Vector2(x, y), kind);
     }
     if (_map.setting.frame.isNotEmpty) {
@@ -297,7 +383,7 @@ class Battle extends PositionComponent with Borderable {
       final distance =
           _sceneryNear + _random.nextDouble() * (_sceneryFar - _sceneryNear);
       final x =
-          side == _Side.left ? -distance - kind.hitbox.$1 : size.x + distance;
+          side == Team.left ? -distance - kind.hitbox.$1 : size.x + distance;
       final y =
           _sceneryTop + _random.nextDouble() * (_sceneryBottom - _sceneryTop);
 
@@ -306,11 +392,13 @@ class Battle extends PositionComponent with Borderable {
   }
 
   /// A prop players can't walk through, which bullets break when it is of
-  /// a breakable kind.
+  /// a breakable kind, and blow up when it is full of powder.
   static CommonObject _solid(Vector2 position, CommonObjectAsset kind) =>
-      kind.isBreakable
-          ? BreakableObject(position, kind)
-          : CommonObject(position, kind);
+      kind.explodes
+          ? ExplosiveObject(position, kind)
+          : kind.isBreakable
+              ? BreakableObject(position, kind)
+              : CommonObject(position, kind);
 
   static Rect _footprint(Vector2 position, CommonObjectAsset kind) =>
       Rect.fromLTWH(position.x, position.y, kind.hitbox.$1, kind.hitbox.$2);

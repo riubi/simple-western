@@ -21,6 +21,9 @@ import 'package:simple_western/scene/survival.dart';
 import 'package:simple_western/screens/menu.dart';
 
 class GameApp extends FlameGame with HasKeyboardHandlerComponents {
+  /// The colour a win is told in.
+  static const _victoryColor = Color(0xFFE8B84A);
+
   final GameAudio audio = GameAudio();
   final bool isTouchDevice;
 
@@ -40,8 +43,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   final Map<int, NetDriver> _drivers = {};
 
   /// The running match's teams and waves, kept for the game over screen.
-  Set<Player> _leftTeam = {};
-  Set<Player> _rightTeam = {};
+  Map<Team, Set<Player>> _teams = const {};
   Survival? _survival;
 
   GameApp({bool? isTouchDevice})
@@ -50,6 +52,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   /// Whether the game is paused with its menu open, rather than over or in
   /// the lobby.
   bool get isPauseMenuOpen => _menu.isPauseOpen;
+
+  /// Whether a match is on, or over but still on the screen under its menu.
+  bool get hasMatch => _match != null;
 
   @override
   Future<void> onLoad() async {
@@ -156,8 +161,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   void _startSetup(MatchSetup setup,
       {required String myDriver, OnlineSession? session}) {
     final isHost = session?.isHost ?? true;
-    final leftTeam = <Player>{};
-    final rightTeam = <Player>{};
+    final teams = {for (final team in Team.values) team: <Player>{}};
     var localHumans = 0;
     final localPlayers = <Player>[];
     Player? firstLocal;
@@ -171,11 +175,12 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         continue;
       }
 
-      final team = _teamOf(entry, setup);
+      final team = setup.teamOf(entry);
       final Player player;
       if (entry.driver == myDriver) {
         localHumans++;
-        player = Player(_keySetFor(localHumans), _animationSetOf(entry, team),
+        player = Player(
+            KeyBindingSet.forLocal(localHumans), _animationSetOf(entry, team),
             label: '$localHumans');
         firstLocal ??= player;
         localPlayers.add(player);
@@ -190,37 +195,37 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
         _drivers[entry.id] = driver;
         player.add(driver);
       }
-      (team == Team.left ? leftTeam : rightTeam).add(player);
+      teams[team]!.add(player);
     }
 
     for (final entry in botEntries) {
-      final team = _teamOf(entry, setup);
-      final bot = Bot(_animationSetOf(entry, team),
-          targets: team == Team.left ? rightTeam : leftTeam);
+      final team = setup.teamOf(entry);
+      final bot =
+          Bot(_animationSetOf(entry, team), targets: teams[team.opponent]!);
       // Offline there is no one to report the bot to.
       if (session != null) {
         bot.add(NetReporter(bot, entry.id, session.send));
       }
-      (team == Team.left ? leftTeam : rightTeam).add(bot);
+      teams[team]!.add(bot);
       // The host drives its bots, so it breathes them back between waves.
       localPlayers.add(bot);
     }
 
     final survival = setup.survival
-        ? Survival(leftTeam, session: session, localPlayers: localPlayers)
+        ? Survival(teams[Team.left]!,
+            session: session, localPlayers: localPlayers)
         : null;
 
     final match = Match(
-      leftTeam,
-      rightTeam,
+      teams[Team.left]!,
+      teams[Team.right]!,
       onFinish: _onMatchFinished,
       sideReserve: isTouchDevice ? TouchControls.sideReserve : 0,
       map: survival != null ? BattleMap.town : null,
       random: Random(setup.seed),
       survival: survival,
     );
-    _leftTeam = leftTeam;
-    _rightTeam = rightTeam;
+    _teams = teams;
     _survival = survival;
     _match = match;
     add(match);
@@ -233,10 +238,6 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
 
     audio.playMusic(Music.match);
   }
-
-  /// A survival puts everyone in the left team, against the bandits.
-  static Team _teamOf(RosterEntry entry, MatchSetup setup) =>
-      setup.survival ? Team.left : Team.of(entry.team);
 
   static PlayerAnimationSet _animationSetOf(RosterEntry entry, Team team) =>
       PlayerAnimationSet.of(entry.fighter, team: team, weapon: entry.weapon);
@@ -282,44 +283,42 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     _match = null;
     _touchControls = null;
     _drivers.clear();
-    _leftTeam = {};
-    _rightTeam = {};
+    _teams = const {};
     _survival = null;
   }
-
-  static KeyBindingSet _keySetFor(int localHuman) =>
-      KeyBindingSet.forLocal(localHuman);
 
   static int _newSeed() => Random().nextInt(1 << 31);
 
   void _onMatchFinished() {
     audio.playMusic(Music.lobby);
-    _menu.openEndGameMenu(title: _resultTitle(), subtitle: _resultSubtitle());
+    final (title, color) = _result();
+    _menu.openEndGameMenu(
+        title: title, titleColor: color, subtitle: _resultSubtitle());
   }
 
-  /// How the finished game went for the people on this device.
-  String _resultTitle() {
+  /// How the finished game went for the people on this device, and the
+  /// colour to tell it in, if not the title's own.
+  (String, Color?) _result() {
     // The waves never run out; falling is the only way a survival ends.
     if (_survival != null) {
-      return 'GAME OVER';
+      return ('GAME OVER', null);
     }
 
-    final leftFallen = _leftTeam.every((player) => player.eliminated);
-    final rightFallen = _rightTeam.every((player) => player.eliminated);
-    final localTeams = <int>{
-      for (final (team, player) in [
-        ..._leftTeam.map((player) => (0, player)),
-        ..._rightTeam.map((player) => (1, player)),
-      ])
-        if (!player.isRemote && player is! Bot) team,
+    bool fallen(Team team) =>
+        _teams[team]!.every((player) => player.eliminated);
+    final localTeams = {
+      for (final MapEntry(key: team, value: players) in _teams.entries)
+        if (players.any((player) => !player.isRemote && player is! Bot)) team,
     };
 
     // People on this device on both sides: name the side, not the outcome.
     if (localTeams.length != 1) {
-      return leftFallen ? 'RIGHT TEAM WINS' : 'LEFT TEAM WINS';
+      final winner = fallen(Team.left) ? Team.right : Team.left;
+      return ('${winner.title} WINS', winner.color);
     }
-    final localFallen = localTeams.first == 0 ? leftFallen : rightFallen;
-    return localFallen ? 'DEFEAT' : 'VICTORY';
+    return fallen(localTeams.single)
+        ? ('DEFEAT', null)
+        : ('VICTORY', _victoryColor);
   }
 
   String? _resultSubtitle() {

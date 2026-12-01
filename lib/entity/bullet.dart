@@ -88,7 +88,7 @@ class Bullet extends PositionComponent with HasGameReference<GameApp> {
   /// Drawn over what stands on the ground the bullet flies over and under
   /// what stands nearer, as the players and props are sorted: a stray pellet
   /// passes from behind one to in front of another.
-  int get _depth => Prioritized.topPriority + _groundY.toInt() + 1;
+  int get _depth => Prioritized.atGround(_groundY) + 1;
 
   /// Of [targets], the index of the one a bullet meets first on [path], the
   /// stretch it flew through in one update, flying in [direction]. Null when

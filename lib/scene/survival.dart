@@ -198,7 +198,7 @@ class Survival extends Component with ParentIsA<Match> {
     parent.battle.add(PixelEffects.dust(
       Vector2(fromLeft ? 0 : arena.x, at.y + height),
       // In front of the bandit, which sorts by its feet.
-      priority: Prioritized.topPriority + (at.y + height).toInt() + 1,
+      priority: Prioritized.atGround(at.y + height) + 1,
       count: 8,
       spread: 6,
     ));
@@ -249,13 +249,10 @@ class Survival extends Component with ParentIsA<Match> {
     _wavesCleared++;
     parent.slowDown();
     _after(_healDelay, () {
-      for (final player in _localPlayers) {
-        player.heal(_heal);
-        player.gun.refill();
-      }
       if (_wavesCleared % _restoreEvery == 0) {
         parent.battle.restoreCover();
       }
+      _breathe();
       _announceNextWave();
     });
     _after(_breather, _startWave);
@@ -271,13 +268,20 @@ class Survival extends Component with ParentIsA<Match> {
     if (message.wave > _wave) {
       _wave = message.wave;
       _announceWave(message.wave);
-      for (final player in _localPlayers) {
-        player.heal(_heal);
-        player.gun.refill();
-      }
+      _breathe();
     }
     _kills = message.kills;
     _showScore();
+  }
+
+  /// Between waves: the players here get some health and a full clip back,
+  /// and crows come down on the quiet street, after any cover is back up.
+  void _breathe() {
+    for (final player in _localPlayers) {
+      player.heal(_heal);
+      player.gun.refill();
+    }
+    parent.battle.landCrows();
   }
 
   void _showScore() => _score.show(wave: max(_wave, 1), kills: _kills);

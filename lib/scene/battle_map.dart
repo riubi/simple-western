@@ -27,7 +27,8 @@ class BattleMap {
 
   /// The town's main street, where the bandits come for the players in
   /// waves. A stone well in the middle and troughs stand whatever hits them;
-  /// barrels and crates break, so the street gets barer wave by wave.
+  /// crates break and powder barrels blow up, the pair on each side one
+  /// after the other, so the street gets barer wave by wave.
   static const town = BattleMap(
     setting: Setting.town,
     half: [
@@ -35,7 +36,8 @@ class BattleMap {
       (CommonObjectAsset.barrel, 330, 60),
       (CommonObjectAsset.crates, 100, 190),
       (CommonObjectAsset.trough, 300, 220),
-      (CommonObjectAsset.barrel, 190, 270),
+      (CommonObjectAsset.powderBarrel, 190, 270),
+      (CommonObjectAsset.powderBarrel, 150, 280),
     ],
     middle: [
       (CommonObjectAsset.well, 120),
@@ -48,7 +50,8 @@ class BattleMap {
   /// around every piece.
   static const all = [
     // Crossfire: a barrel covers each team's first row and a rock the
-    // second, so a fight starts with stepping out.
+    // second, so a fight starts with stepping out. A powder barrel in the
+    // middle goes up at the first stray shot.
     BattleMap(half: [
       (CommonObjectAsset.crates, 150, 40),
       (CommonObjectAsset.barrel, 310, 90),
@@ -57,7 +60,7 @@ class BattleMap {
       (CommonObjectAsset.crates, 330, 210),
     ], middle: [
       (CommonObjectAsset.rock, 130),
-      (CommonObjectAsset.barrel, 280),
+      (CommonObjectAsset.powderBarrel, 280),
     ]),
     // Open ground: the starting rows face each other, and the cover is in
     // the corners and on the way down.
@@ -75,7 +78,7 @@ class BattleMap {
     // splits the field.
     BattleMap(half: [
       (CommonObjectAsset.tree, 140, 30),
-      (CommonObjectAsset.barrel, 330, 40),
+      (CommonObjectAsset.powderBarrel, 330, 40),
       (CommonObjectAsset.tree, 40, 120),
       (CommonObjectAsset.cactus, 320, 140),
       (CommonObjectAsset.crates, 170, 230),

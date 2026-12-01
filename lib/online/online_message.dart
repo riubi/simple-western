@@ -12,7 +12,7 @@ sealed class OnlineMessage {
   /// the same one can connect, as the connection codes carry it (see
   /// OnlineCode). Raise it whenever a message, or the roster, comes to mean
   /// something else.
-  static const protocol = 1;
+  static const protocol = 2;
 
   static const _type = 't';
   static const _snapshot = 'u';

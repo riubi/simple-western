@@ -1,3 +1,4 @@
+import 'package:flame/extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/config/team.dart';
@@ -5,22 +6,25 @@ import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
+import 'package:simple_western/screens/widgets/sheet_frame.dart';
 
 /// The roster of a game being put together: a column of cards for each
-/// team, one for every fighter, with its portrait, its gun and who drives
-/// it. Editable where the callbacks are given, read-only for a joining
-/// guest.
+/// team, edged in its colour, one for every fighter, with its portrait, its
+/// gun and who drives it. Editable where the callbacks are given, read-only
+/// for a joining guest.
 class RosterPanel extends StatelessWidget {
   static const _headerSize = 16.0;
   static const _nameSize = 20.0;
   static const _detailSize = 14.0;
 
-  /// Two units for each of the sheets' 32 art pixels, so they stay crisp.
-  static const _portraitSize = 64.0;
+  /// Three units for each of the sheets' art pixels, so they stay crisp.
+  static const _portraitScale = 3.0;
 
   /// Every card is as wide, so the teams line up whoever is in them.
   static const _cardWidth = 360.0;
   static const _cardFrameWidth = 2.0;
+  static const _teamEdgeWidth = 4.0;
+  static const _cardFill = Color(0x26000000);
   static const _columnGap = 24.0;
   static const _rowGap = 8.0;
 
@@ -87,7 +91,10 @@ class RosterPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: _rowGap,
             children: [
-              GameText(_teamName(team), isTitle: true, fontSize: _headerSize),
+              GameText(_teamName(team),
+                  isTitle: true,
+                  fontSize: _headerSize,
+                  color: teams.length == 1 ? null : Team.of(team).color),
               // An empty team keeps its width, so the other doesn't move.
               const SizedBox(width: _cardWidth),
               for (final entry in roster.where((e) => e.team == team))
@@ -98,11 +105,8 @@ class RosterPanel extends StatelessWidget {
     );
   }
 
-  String _teamName(int team) => teams.length == 1
-      ? 'YOUR POSSE'
-      : team == 0
-          ? 'LEFT TEAM'
-          : 'RIGHT TEAM';
+  String _teamName(int team) =>
+      teams.length == 1 ? 'YOUR POSSE' : Team.of(team).title;
 
   Widget _card(RosterEntry entry, String driver) {
     final cycleFighter = onCycleFighter;
@@ -110,18 +114,25 @@ class RosterPanel extends StatelessWidget {
     final moveTeam = onMoveTeam;
     final remove = onRemove;
 
+    const edge =
+        BorderSide(color: GameMenu.dimFrameColor, width: _cardFrameWidth);
     return Container(
       width: _cardWidth,
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
       decoration: BoxDecoration(
-        border:
-            Border.all(color: GameMenu.dimFrameColor, width: _cardFrameWidth),
+        color: _cardFill,
+        border: Border(
+          left: BorderSide(color: entry.side.color, width: _teamEdgeWidth),
+          top: edge,
+          right: edge,
+          bottom: edge,
+        ),
       ),
       child: Row(
         spacing: 6,
         children: [
-          _Portrait(entry.fighter, entry.weapon, Team.of(entry.team),
-              size: _portraitSize),
+          _Portrait(entry.fighter, entry.weapon, entry.side,
+              scale: _portraitScale),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -220,44 +231,39 @@ class _Action extends StatelessWidget {
 }
 
 /// The first frame of the idle sheet in the team's colours with the gun's
-/// over it, pixels unsmoothed.
+/// over it, close up on the figure, on a patch of ground lit in the team's
+/// colour.
 class _Portrait extends StatelessWidget {
+  /// Where the figure and any gun are in a 32 by 32 frame.
+  static const _figure = Rect.fromLTWH(6, 7, 24, 24);
+  static final _frame = PlayerAnimationSet.size.toSize();
+
   final Fighter fighter;
   final Weapon weapon;
   final Team team;
-  final double size;
+  final double scale;
 
-  const _Portrait(this.fighter, this.weapon, this.team, {required this.size});
+  const _Portrait(this.fighter, this.weapon, this.team, {required this.scale});
 
   @override
   Widget build(BuildContext context) {
     final set = PlayerAnimationSet.of(fighter, team: team, weapon: weapon);
-    return SizedBox(
-      width: size,
-      height: size,
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [const Color(0x00000000), team.color.withValues(alpha: .3)],
+        ),
+        border: Border.all(color: GameMenu.dimFrameColor),
+      ),
       child: Stack(
         children: [
           for (final sheet in [set.standing.fighter, set.standing.gun])
-            if (sheet != null) _firstFrame(sheet),
+            if (sheet != null)
+              SheetFrame(sheet, frameSize: _frame, crop: _figure, scale: scale),
         ],
       ),
     );
   }
-
-  /// The sheet at its full width, frames side by side, clipped to the
-  /// first.
-  Widget _firstFrame(String sheet) => ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          maxWidth: double.infinity,
-          child: Image.asset(
-            'assets/images/$sheet',
-            height: size,
-            // Blown up from the sheet's own size, which an image left to
-            // itself only ever shrinks from.
-            fit: BoxFit.fitHeight,
-            filterQuality: FilterQuality.none,
-          ),
-        ),
-      );
 }

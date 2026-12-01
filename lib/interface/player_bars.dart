@@ -4,7 +4,7 @@ import 'package:simple_western/interface/clip_bar.dart';
 import 'package:simple_western/interface/game_text_style.dart';
 import 'package:simple_western/interface/hp_bar.dart';
 
-/// Label, health and ammo shown above a player.
+/// Label, in the team's colour, health and ammo shown above a player.
 class PlayerBars extends PositionComponent {
   final Player player;
 
@@ -24,7 +24,8 @@ class PlayerBars extends PositionComponent {
       text: player.label,
       priority: 100,
       textRenderer: TextPaint(
-        style: GameTextStyle.build(fontSize: 12, letterSpacing: 0),
+        style: GameTextStyle.build(
+            fontSize: 12, letterSpacing: 0, color: player.team.color),
       ),
     )
       ..position = Vector2(-2, -12)

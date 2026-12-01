@@ -1,37 +1,39 @@
+import 'dart:ui';
+
 import 'package:flame/components.dart';
-import 'package:flame/palette.dart';
 import 'package:simple_western/entity/player.dart';
 
-/// The player's health, in its team's colour.
+/// The player's health in its team's colour: a notch for every hit point,
+/// lit along its top, the lost ones dark. It flashes white at a hit.
 class HpBar extends PositionComponent {
   static const double barWidth = 28;
   static const double barHeight = 3;
   static const double borderWidth = 1;
+  static const _gap = 1.0;
+  static const _flashTime = .12;
+
+  static const _outline = Color(0xFF000000);
+  static const _lost = Color(0xFF3A2A20);
+  static const _flash = Color(0xFFFFFFFF);
 
   final Player player;
 
-  final RectangleComponent _border = RectangleComponent(
-    size: Vector2(barWidth + borderWidth * 2, barHeight + borderWidth * 2),
-    paint: BasicPalette.black.paint(),
-    anchor: Anchor.topLeft,
-  );
-  late final RectangleComponent _fill = RectangleComponent(
-    size: Vector2(barWidth, barHeight),
-    paint: PaletteEntry(player.team.color).paint(),
-    anchor: Anchor.topLeft,
-    position: Vector2(borderWidth, borderWidth),
-  );
+  final Paint _paint = Paint()..isAntiAlias = false;
+  late final Color _lit = Color.lerp(player.team.color, _flash, .4)!;
+  int _hp = 0;
+  double _flashLeft = 0;
 
-  HpBar(this.player);
+  HpBar(this.player)
+      : super(
+            size: Vector2(
+                barWidth + borderWidth * 2, barHeight + borderWidth * 2));
 
   @override
   Future<void> onLoad() async {
+    _hp = player.hp;
     player
       ..addDamageListener(_show)
       ..addHealListener(_show);
-    _show(player.hp);
-
-    await addAll([_border, _fill]);
     await super.onLoad();
   }
 
@@ -43,8 +45,44 @@ class HpBar extends PositionComponent {
     super.onRemove();
   }
 
+  @override
+  void update(double dt) {
+    if (_flashLeft > 0) {
+      _flashLeft -= dt;
+    }
+    super.update(dt);
+  }
+
+  @override
+  void render(Canvas canvas) {
+    _paint.color = _outline;
+    canvas.drawRect(size.toRect(), _paint);
+
+    final notches = player.maxHp;
+    final notch = (barWidth - _gap * (notches - 1)) / notches;
+    final flashing = _flashLeft > 0;
+    for (var i = 0; i < notches; i++) {
+      final left = borderWidth + i * (notch + _gap);
+      final rect = Rect.fromLTWH(left, borderWidth, notch, barHeight);
+      final full = i < _hp;
+      _paint.color = flashing && full
+          ? _flash
+          : full
+              ? player.team.color
+              : _lost;
+      canvas.drawRect(rect, _paint);
+      if (full && !flashing) {
+        _paint.color = _lit;
+        canvas.drawRect(
+            Rect.fromLTWH(left, borderWidth, notch, borderWidth), _paint);
+      }
+    }
+  }
+
   void _show(int hp) {
-    final width = hp / player.maxHp * barWidth;
-    _fill.size.x = width.clamp(0, barWidth);
+    if (hp < _hp) {
+      _flashLeft = _flashTime;
+    }
+    _hp = hp;
   }
 }

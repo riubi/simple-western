@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_code.dart';
@@ -359,6 +360,15 @@ void main() {
       }
       expect(setup.roster.length, MatchSetup.maxPerTeam);
       expect(setup.isFull, isTrue);
+    });
+
+    test('a duel keeps each fighter in its team, a survival in the left', () {
+      final right = oneEach.roster.firstWhere((entry) => entry.team == 1);
+      expect(oneEach.teamOf(right), Team.right);
+      expect(
+          MatchSetup(seed: 1, survival: true, roster: oneEach.roster)
+              .teamOf(right),
+          Team.left);
     });
 
     test('canStart needs a fighter in each team', () {

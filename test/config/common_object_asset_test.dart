@@ -19,6 +19,7 @@ void main() {
       [
         CommonObjectAsset.cactus,
         CommonObjectAsset.barrel,
+        CommonObjectAsset.powderBarrel,
         CommonObjectAsset.crates,
       ],
     );
@@ -31,6 +32,20 @@ void main() {
       expect(asset.maxHp, inInclusiveRange(2, Weapon.revolver.clipSize),
           reason: '$asset');
     }
+  });
+
+  test('only powder barrels blow up, and only as they break', () {
+    expect(
+      [
+        for (final asset in CommonObjectAsset.values)
+          if (asset.explodes) asset
+      ],
+      [CommonObjectAsset.powderBarrel],
+    );
+    for (final asset in CommonObjectAsset.values.where((a) => a.explodes)) {
+      expect(asset.isBreakable, isTrue, reason: '$asset');
+    }
+    expect(File('$images/objects/scorch.png').existsSync(), isTrue);
   });
 
   test('every prop has its image', () {

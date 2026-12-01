@@ -4,9 +4,13 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/config/setting.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/entity/player.dart';
+import 'package:simple_western/object/explosive_object.dart';
+import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/scene/battle.dart';
 import 'package:simple_western/scene/battle_map.dart';
 
@@ -23,9 +27,9 @@ void main() {
       ];
 
   List<Rect> starts() => [
-        for (final left in [true, false])
+        for (final team in Team.values)
           for (var row = 0; row < rows; row++)
-            Battle.startOf(width, left: left, row: row),
+            Battle.startOf(width, team: team, row: row),
       ];
 
   final maps = {
@@ -82,6 +86,21 @@ void main() {
         }
       });
 
+      test('keeps the powder out of reach of where any player starts', () {
+        for (final (kind, position)
+            in layout.where((piece) => piece.$1.explodes)) {
+          final blast = Offset(
+              position.x + kind.hitbox.$1 / 2, position.y + kind.hitbox.$2 / 2);
+          for (final team in Team.values) {
+            for (var row = 0; row < MatchSetup.maxPerTeam; row++) {
+              final start = Battle.startOf(width, team: team, row: row);
+              expect(ExplosiveObject.blastDamage(start.distanceTo(blast)), 0,
+                  reason: '$kind at $position, $team row $row');
+            }
+          }
+        }
+      });
+
       test('lets every player walk to every other start', () {
         final reachable = _walkable(footprints(map), width, height,
             Player.standingSize.x, Player.standingSize.y,
@@ -98,6 +117,19 @@ void main() {
     for (final map in BattleMap.all) {
       expect(map.half.where((piece) => !piece.$1.isBreakable), isNotEmpty);
     }
+  });
+
+  test('one blast in the town sets off the powder barrel next to it', () {
+    final powder = [
+      for (final (kind, position) in BattleMap.town.layout(width))
+        if (kind.explodes && position.x < width / 2)
+          Rect.fromLTWH(position.x, position.y, kind.hitbox.$1, kind.hitbox.$2),
+    ];
+    expect(powder, hasLength(2));
+    expect(
+        ExplosiveObject.blastDamage(
+            powder.last.distanceTo(powder.first.center)),
+        greaterThan(0));
   });
 
   test('the town keeps stone in the middle and on both halves', () {
@@ -148,6 +180,7 @@ void main() {
         kinds,
         containsAll([
           CommonObjectAsset.barrel,
+          CommonObjectAsset.powderBarrel,
           CommonObjectAsset.crates,
           CommonObjectAsset.rock,
         ]));

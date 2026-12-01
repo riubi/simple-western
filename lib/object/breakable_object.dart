@@ -6,9 +6,9 @@ import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/object/common_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
 
-/// Cover that bullets wear down: it flinches at each hit, looks battered
-/// after a few and breaks at the last, leaving a wreck on the ground that
-/// players walk over and bullets fly past.
+/// Cover that bullets and blasts wear down: it flinches at each hit, looks
+/// battered after a few and breaks at the last, leaving a wreck on the
+/// ground that players walk over and bullets fly past.
 class BreakableObject extends CommonObject with Damageable {
   static const _flinchDistance = 1.0;
   static const _flinchTime = .04;
@@ -41,8 +41,8 @@ class BreakableObject extends CommonObject with Damageable {
     addDamageListener(_showDamage);
   }
 
-  /// Shows a hit by a bullet flying in [direction] (1 right, -1 left): the
-  /// prop is pushed back a little. The push ends where it started, so hits
+  /// Shows a hit by a bullet flying, or a blast pushing, in [direction] (1
+  /// right, -1 left): the prop is pushed back a little. The push ends where it started, so hits
   /// that overlap add up and still leave the prop in place.
   void flinch(double direction) => spriteComponent?.add(MoveByEffect(
         Vector2(direction * _flinchDistance, 0),

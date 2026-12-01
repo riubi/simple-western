@@ -19,6 +19,9 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
   static const _hitShake = (strength: 2.0, time: .12);
   static const _fallShake = (strength: 3.0, time: .25);
 
+  /// How hard the screen shakes at a blast, nearly the whole arena away.
+  static const blastShake = (strength: 5.0, time: .35);
+
   /// The last fall of a match plays slowed down for a moment.
   static const _slowMotionScale = .4;
   static const _slowMotionTime = .8;
@@ -162,10 +165,10 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
     ..addDamageListener(_onHit)
     ..addEliminationListener(_onFall);
 
-  void _onHit(int hp) => _shake(_hitShake.strength, _hitShake.time);
+  void _onHit(int hp) => shake(_hitShake);
 
   void _onFall() {
-    _shake(_fallShake.strength, _fallShake.time);
+    shake(_fallShake);
 
     bool fallen(Set<Player> team) => team.every((player) => player.eliminated);
     final isOver =
@@ -185,9 +188,11 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
     ));
   }
 
-  void _shake(double strength, double time) {
-    _shakeStrength = max(_shakeStrength, strength);
-    _shakeTimeLeft = max(_shakeTimeLeft, time);
+  /// Shakes the screen as hard and as long as [kind] says, unless it
+  /// already shakes harder.
+  void shake(({double strength, double time}) kind) {
+    _shakeStrength = max(_shakeStrength, kind.strength);
+    _shakeTimeLeft = max(_shakeTimeLeft, kind.time);
   }
 
   void _updateShake(double realDt) {

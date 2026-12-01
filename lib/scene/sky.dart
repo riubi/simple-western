@@ -9,10 +9,11 @@ import 'package:simple_western/object/vulture.dart';
 /// the sky itself with its first stars, the setting sun, clouds drifting
 /// by, vultures circling and the mesas and the town on the horizon.
 class Sky extends PositionComponent with HasGameReference {
-  static const _sky = 'backgrounds/sky.png';
+  /// The sky, the horizon and the sun, under assets/images.
+  static const skyAsset = 'backgrounds/sky.png';
   static const _stars = 'backgrounds/stars.png';
-  static const _horizon = 'backgrounds/horizon.png';
-  static const _sun = 'objects/sun.png';
+  static const horizonAsset = 'backgrounds/horizon.png';
+  static const sunAsset = 'objects/sun.png';
   static const _cloudKinds = 5;
   static final _clouds = [
     for (var kind = 1; kind <= _cloudKinds; kind++) 'objects/cloud$kind.png',
@@ -22,7 +23,7 @@ class Sky extends PositionComponent with HasGameReference {
   static const _starsHeight = 400.0;
 
   /// How high the sun's middle is: low enough to set behind the mesas.
-  static const _sunHeight = 44.0;
+  static const sunHeight = 44.0;
 
   static const _cloudMinSpeed = 8.0;
   static const _cloudMaxSpeed = 30.0;
@@ -57,13 +58,13 @@ class Sky extends PositionComponent with HasGameReference {
         .addAll([for (final cloud in _clouds) await Sprite.load(cloud)]);
 
     await addAll([
-      TiledBackground(_sky, TileSpread.upwards),
+      TiledBackground(skyAsset, TileSpread.upwards),
       TiledBackground(_stars, TileSpread.alongHorizon,
           position: Vector2(0, -_starsHeight)),
       SpriteComponent(
-        sprite: await Sprite.load(_sun),
+        sprite: await Sprite.load(sunAsset),
         anchor: Anchor.center,
-        position: Vector2(0, -_sunHeight),
+        position: Vector2(0, -sunHeight),
       ),
       for (final share in _starterCloudPositions)
         _createCloud(x: _cloudSpread / 2 * share),
@@ -77,7 +78,7 @@ class Sky extends PositionComponent with HasGameReference {
               _random.nextDouble() * (_maxGlideTime - _minGlideTime),
           priority: _frontPriority,
         ),
-      TiledBackground(_horizon, TileSpread.alongHorizon,
+      TiledBackground(horizonAsset, TileSpread.alongHorizon,
           priority: _frontPriority),
     ]);
 

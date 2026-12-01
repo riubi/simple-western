@@ -17,4 +17,10 @@ enum Team {
   /// The team a roster numbers 0 or 1. Any number but 0 is the right one,
   /// as a match puts it there.
   static Team of(int number) => number == 0 ? left : right;
+
+  /// The team this one fights.
+  Team get opponent => this == left ? right : left;
+
+  /// What the menus call the team: by the colour it wears.
+  String get title => '${colorName.toUpperCase()} TEAM';
 }
