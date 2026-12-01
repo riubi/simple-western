@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,12 +8,15 @@ import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/interface/game_text_style.dart';
 import 'package:simple_western/online/host_transport.dart';
 import 'package:simple_western/online/invite_link.dart';
+import 'package:simple_western/online/lobby.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_code.dart';
 import 'package:simple_western/online/online_message.dart';
 import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/online/peer_transport.dart';
 import 'package:simple_western/online/qr_scan.dart';
+import 'package:simple_western/online/room_door.dart';
+import 'package:simple_western/online/rooms.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
 import 'package:simple_western/screens/widgets/mode_switch.dart';
@@ -21,23 +25,39 @@ import 'package:simple_western/screens/widgets/roster_panel.dart';
 
 /// A guest goes from [joining], pasting or scanning the host's code, to
 /// [answering], showing its answer back, to [joined] once the host lets it
-/// in.
-enum _Step { pick, hosting, joining, answering, joined }
+/// in. By a room, it goes from the [rooms] on the list to the [roomCode] it
+/// types and [knocking] with it, to [joined].
+enum _Step {
+  pick,
+  hosting,
+  joining,
+  answering,
+  rooms,
+  roomCode,
+  knocking,
+  joined
+}
 
-/// The online game lobby. There is no server: on desktops the players swap
-/// invite links and answer codes by hand, on phones the camera scans them
-/// from the other screen. The browsers connect to each other directly.
-/// The host is the centre of the star: every guest swaps codes with it
-/// alone, and it relays the gameplay messages between the guests.
+/// The online game lobby. The host's invite goes to the guest by hand: a
+/// link on desktops, a QR the other phone's camera scans. The guest's answer
+/// comes back through the site's mailbox, or the same way by hand where it
+/// doesn't. The browsers connect to each other directly. The host is the
+/// centre of the star: every guest swaps codes with it alone, and it relays
+/// the gameplay messages between the guests.
+///
+/// A host can also list its game as a room: guests pick it from the list
+/// and come in with the room code the host gives them, no link needed.
 class OnlineMenu extends StatefulWidget {
   /// Phones and tablets get the QR flow; desktops get links and codes.
   final bool isTouchDevice;
   final void Function(OnlineSession session, MatchSetup setup) onStart;
   final VoidCallback onBack;
 
-  /// Where the connections come from: the browser's, or a test's.
+  /// Where the connections and the answers' way back come from: the
+  /// browser's, or a test's.
   final HostTransport Function() hostTransport;
   final PeerTransport Function() peerTransport;
+  final Lobby Function() lobby;
 
   const OnlineMenu({
     required this.isTouchDevice,
@@ -45,6 +65,7 @@ class OnlineMenu extends StatefulWidget {
     required this.onBack,
     this.hostTransport = HostTransport.new,
     this.peerTransport = PeerTransport.new,
+    this.lobby = Lobby.new,
     super.key,
   });
 
@@ -67,6 +88,15 @@ class _OnlineMenuState extends State<OnlineMenu> {
   static const _sideWidth = 360.0;
   static const _sideGap = 24.0;
 
+  /// A guest waits this long from its knock to the host letting it in: the
+  /// host's page may have to wake from the background to take the knock.
+  static const _knockTimeout = Duration(seconds: 90);
+
+  static const _listEvery = Duration(seconds: 4);
+
+  /// As many rooms as the board holds buttons for.
+  static const _shownRooms = 6;
+
   OnlineSession? _session;
 
   /// Host only: the invites go through it, the session routes the rest.
@@ -78,6 +108,30 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   /// One invite at a time.
   int? _invitingId;
+
+  late final Lobby _lobby = widget.lobby();
+
+  /// Host only: stops waiting for the invite's answer in its mailbox.
+  void Function()? _stopWatching;
+
+  /// Guest only: the answer went back through the mailbox.
+  bool _answerMailed = false;
+
+  /// Host only: its room on the list, and the guests coming in through it.
+  RoomDoor? _door;
+
+  /// Guest only: the rooms on the list, in the order they came.
+  List<RoomListing> _listings = const [];
+
+  /// Whether the site lists rooms at all; unknown until it answers.
+  bool? _roomsListed;
+  Timer? _listTimer;
+  RoomListing? _chosenRoom;
+
+  /// Guest only: stops waiting for the host's reply to a knock.
+  void Function()? _stopWaitingForReply;
+  Timer? _knockTimer;
+  String _knockStatus = '';
 
   MatchSetup _setup = const MatchSetup(seed: 0, roster: []);
   _Step _step = _Step.pick;
@@ -108,6 +162,10 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   @override
   void dispose() {
+    _stopWatchingMailbox();
+    _door?.close();
+    _listTimer?.cancel();
+    _endKnock();
     if (!_started) {
       _session?.close();
     }
@@ -120,6 +178,21 @@ class _OnlineMenuState extends State<OnlineMenu> {
     final session = OnlineSession.host(transport);
     session.onPeerOpen = _onPeerOpen;
     session.onPeerClose = _onPeerClose;
+    _door = RoomDoor(
+      lobby: _lobby,
+      transport: transport,
+      nextPeerId: () => _nextPeerId++,
+      seats: () => RoomInfo.of(_setup),
+      onChange: () {
+        if (mounted) setState(() {});
+      },
+      onGone: () {
+        if (mounted) {
+          setState(() =>
+              _error = 'The room closed.\nOpen it again for more players.');
+        }
+      },
+    );
     setState(() {
       _session = session;
       _hostTransport = transport;
@@ -137,6 +210,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   Future<void> _invite() async {
     final id = _nextPeerId++;
+    final mailbox = Lobby.newSecret();
     setState(() {
       _invitingId = id;
       _busy = true;
@@ -150,13 +224,45 @@ class _OnlineMenuState extends State<OnlineMenu> {
       // Taken back while it was being made.
       if (!mounted || _invitingId != id) return;
       setState(() {
-        _ownCode = OnlineCode.encode(sdp, OnlineCode.hostType);
+        _ownCode =
+            OnlineCode.encode(sdp, OnlineCode.hostType, mailbox: mailbox);
         _busy = false;
       });
+      _stopWatching =
+          _lobby.watch(mailbox, (answer) => _onMailedAnswer(id, answer));
     } catch (error) {
       debugPrint('Invite failed: $error');
       if (mounted && _invitingId == id) {
         _dropInvite(error: 'Could not create an invite. Another browser?');
+      }
+    }
+  }
+
+  /// The answer comes in as if pasted, unless one pasted or scanned is
+  /// connecting already.
+  void _onMailedAnswer(int id, String answer) {
+    if (!mounted || _invitingId != id || _busy) {
+      return;
+    }
+
+    _codeInput.text = answer;
+    _acceptAnswer();
+  }
+
+  void _stopWatchingMailbox() {
+    _stopWatching?.call();
+    _stopWatching = null;
+  }
+
+  Future<void> _openRoom() async {
+    setState(() => _error = null);
+    try {
+      await _door!.open();
+    } catch (error) {
+      debugPrint('Opening a room failed: $error');
+      if (mounted) {
+        setState(() =>
+            _error = 'Could not open a room.\nInvite with a link instead.');
       }
     }
   }
@@ -170,6 +276,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
       return;
     }
 
+    _stopWatchingMailbox();
     setState(() {
       _invitingId = null;
       _ownCode = null;
@@ -217,23 +324,36 @@ class _OnlineMenuState extends State<OnlineMenu> {
   }
 
   void _onPeerOpen(int id) {
-    // Only the invite out lets a guest in: one that opens after it was
-    // taken back, or after the match started without it, has no place.
-    if (!mounted || _started || _invitingId != id) {
+    final byRoom = _door?.isComing(id) ?? false;
+    // Only the invite out, or a room's guest on its way, lets a guest in:
+    // one that opens after it was let go, or after the match started
+    // without it, has no place.
+    if (!mounted || _started || (_invitingId != id && !byRoom)) {
       _hostTransport?.closePeer(id);
       return;
     }
 
     if (_setup.isFull) {
-      _dropInvite(error: 'The game is full.');
+      if (byRoom) {
+        _door!.lost(id);
+      } else {
+        _dropInvite(error: 'The game is full.');
+      }
       return;
     }
 
+    if (byRoom) {
+      _door!.arrived(id);
+    } else {
+      _stopWatchingMailbox();
+    }
     setState(() {
-      _invitingId = null;
-      _ownCode = null;
-      _busy = false;
-      _scanning = false;
+      if (!byRoom) {
+        _invitingId = null;
+        _ownCode = null;
+        _busy = false;
+        _scanning = false;
+      }
       // A survival gathers everyone in one team.
       _setup = _setup.added('$id', team: _setup.survival ? 0 : null);
       _peerEntries[id] = _setup.roster.last.id;
@@ -248,6 +368,11 @@ class _OnlineMenuState extends State<OnlineMenu> {
       return;
     }
 
+    if (_door?.isComing(id) ?? false) {
+      _door!.lost(id);
+      return;
+    }
+
     // A guest never came in on this invite: the answer didn't connect.
     final connecting = _invitingId == id;
     final entryId = _peerEntries.remove(id);
@@ -256,6 +381,9 @@ class _OnlineMenuState extends State<OnlineMenu> {
       return;
     }
 
+    if (connecting) {
+      _stopWatchingMailbox();
+    }
     setState(() {
       if (entryId != null) {
         _setup = _setup.removed(entryId);
@@ -291,11 +419,16 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
   void _moveTeam(int id) => _edit((setup) => setup.movedToOtherTeam(id));
 
-  void _broadcastRoster() => _session!.send(OnlineMessage.encodeRoster(_setup));
+  void _broadcastRoster() {
+    _session!.send(OnlineMessage.encodeRoster(_setup));
+    _door?.seatsChanged();
+  }
 
   void _start() {
     final setup = _setup.withSeed(Random().nextInt(1 << 31));
     _session!.send(OnlineMessage.encodeStart(setup));
+    // Nobody comes in mid-match.
+    _door?.close();
     _started = true;
     widget.onStart(_session!, setup);
   }
@@ -308,6 +441,60 @@ class _OnlineMenuState extends State<OnlineMenu> {
     }
 
     final transport = widget.peerTransport();
+    // The channel gone before the match started lets a fresh code in.
+    final session = _guestSession(
+        transport,
+        () => setState(() {
+              _step = _Step.joining;
+              _ownCode = null;
+              _busy = false;
+              _codeInput.clear();
+              _error =
+                  'The connection to the host closed.\nAsk for a fresh invite.';
+            }));
+
+    setState(() {
+      _session = session;
+      _busy = true;
+      _error = null;
+      _answerMailed = false;
+      // The code is in the field now: the answer takes the camera's place.
+      _scanning = false;
+    });
+    void fail(String error) {
+      if (_session == session) {
+        _fail(error);
+      }
+    }
+
+    try {
+      final invite = OnlineCode.read(
+          InviteLink.extractCode(_codeInput.text), OnlineCode.hostType);
+      final sdp = await transport.join(invite.sdp);
+      if (!mounted || _session != session) return;
+      final answer = OnlineCode.encode(sdp, OnlineCode.answerType);
+      setState(() {
+        _ownCode = answer;
+        _step = _Step.answering;
+        _busy = false;
+      });
+      final mailbox = invite.mailbox;
+      if (mailbox != null) {
+        unawaited(_mailAnswer(session, mailbox, answer));
+      }
+    } on OtherVersionCode {
+      fail(_otherVersion);
+    } on FormatException {
+      fail(_notACode);
+    } catch (error) {
+      debugPrint('Join failed: $error');
+      fail('Could not reach the host. Another browser?');
+    }
+  }
+
+  /// A guest's session, by an invite or a room alike: the first roster says
+  /// the host let it in. [onLost] takes a channel gone before the match.
+  OnlineSession _guestSession(PeerTransport transport, VoidCallback onLost) {
     final session = OnlineSession.guest(transport);
     session.onMessage = (message) {
       if (!mounted || _session != session) {
@@ -316,8 +503,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
 
       switch (message) {
         case RosterMessage(:final setup):
-          // The first roster says the host let this guest in: the answer
-          // has done its job.
+          // The answer, or the knock, has done its job.
+          _endKnock();
           setState(() {
             _setup = setup;
             _step = _Step.joined;
@@ -331,51 +518,221 @@ class _OnlineMenuState extends State<OnlineMenu> {
     };
     session.onClosed = () {
       // Some browsers report the end twice, the channel's and the
-      // connection's: the second would wipe a code pasted since.
+      // connection's: the second would wipe a code typed since.
       session.onClosed = null;
-      // The channel is gone before the match started: let a fresh code in.
       if (!mounted || _started || _session != session) {
         return;
       }
 
-      setState(() {
-        _step = _Step.joining;
-        _ownCode = null;
-        _busy = false;
-        _codeInput.clear();
-        _error = 'The connection to the host closed.\nAsk for a fresh invite.';
-      });
+      onLost();
     };
+    return session;
+  }
 
+  void _findRooms({String? error}) {
+    _endKnock();
+    setState(() {
+      _step = _Step.rooms;
+      _chosenRoom = null;
+      _busy = false;
+      _error = error;
+    });
+    _listTimer?.cancel();
+    _listTimer = Timer.periodic(_listEvery, (_) => _refreshRooms());
+    _refreshRooms();
+  }
+
+  void _leaveRooms() {
+    _listTimer?.cancel();
+    setState(() {
+      _step = _Step.pick;
+      _error = null;
+      _listings = const [];
+      _roomsListed = null;
+    });
+  }
+
+  Future<void> _refreshRooms() async {
+    try {
+      final fresh = await _lobby.listRooms();
+      if (!mounted || _step != _Step.rooms) return;
+      setState(() {
+        _roomsListed = true;
+        _listings = _inPlace(_listings, fresh);
+      });
+    } catch (error) {
+      debugPrint('Listing the rooms failed: $error');
+      // A list that came once stays through a missed refresh.
+      if (mounted && _step == _Step.rooms && _roomsListed == null) {
+        setState(() => _roomsListed = false);
+      }
+    }
+  }
+
+  /// The rooms on screen keep their places, so a refresh doesn't slide the
+  /// pick onto another room; new ones go at the end.
+  static List<RoomListing> _inPlace(
+      List<RoomListing> shown, List<RoomListing> fresh) {
+    final byId = {for (final room in fresh) room.id: room};
+    return [
+      for (final room in shown)
+        if (byId.remove(room.id) case final kept?) kept,
+      ...byId.values,
+    ];
+  }
+
+  static String _modeName(RoomInfo info) => info.survival ? 'SURVIVAL' : 'DUEL';
+
+  static String _seats(RoomInfo info) =>
+      '${_modeName(info)} ${info.players}/${info.capacity}';
+
+  /// A button for each room, with the tag the host's screen shows.
+  Map<String, VoidCallback> _roomButtons() => {
+        for (final room in _listings.take(_shownRooms))
+          '${room.tag} ${_seats(room.info)}': () => _chooseRoom(room),
+      };
+
+  void _chooseRoom(RoomListing room) {
+    _listTimer?.cancel();
+    setState(() {
+      _chosenRoom = room;
+      _step = _Step.roomCode;
+      _error = null;
+      _codeInput.clear();
+    });
+  }
+
+  Future<void> _knock() async {
+    final room = _chosenRoom;
+    if (room == null || _busy) {
+      return;
+    }
+
+    final code = RoomCode.normalize(_codeInput.text);
+    if (code.length != RoomCode.length) {
+      setState(() => _error = 'A room code has six letters and digits.');
+      return;
+    }
+
+    final transport = widget.peerTransport();
+    late final OnlineSession session;
+    session = _guestSession(
+        transport,
+        () => _knockFailed(session, 'The connection to the host closed.',
+            toList: true));
     setState(() {
       _session = session;
       _busy = true;
       _error = null;
-      // The code is in the field now: the answer takes the camera's place.
-      _scanning = false;
+      _step = _Step.knocking;
+      _knockStatus = 'Knocking on room ${room.tag}…';
     });
-    void fail(String error) {
-      if (_session == session) {
-        _fail(error);
-      }
+    _knockTimer = Timer(
+        _knockTimeout,
+        () => _knockFailed(
+            session, 'The host did not answer.\nCheck the code with the host.',
+            toList: false));
+    try {
+      final ticket = await _lobby.joinRoom(room);
+      if (!mounted || _session != session) return;
+      _stopWaitingForReply = _lobby.watch(ticket.toGuest,
+          (text) => _onRoomReply(session, transport, room, ticket, text));
+      await _lobby.sendToRoom(room, ticket, RoomNote.knock(code));
+    } on RoomGone {
+      _knockFailed(session, 'That room has closed.', toList: true);
+    } on RoomBusy {
+      _knockFailed(session, 'That room takes no more knocks\nfor a while.',
+          toList: true);
+    } catch (error) {
+      debugPrint('Knocking failed: $error');
+      _knockFailed(session, 'Could not reach the room.', toList: false);
+    }
+  }
+
+  Future<void> _onRoomReply(OnlineSession session, PeerTransport transport,
+      RoomListing room, RoomTicket ticket, String text) async {
+    if (!mounted || _session != session || _step != _Step.knocking) {
+      return;
     }
 
-    try {
-      final sdp = await transport.join(OnlineCode.decode(
-          InviteLink.extractCode(_codeInput.text), OnlineCode.hostType));
-      if (!mounted || _session != session) return;
+    switch (RoomNote.decode(text)) {
+      case WrongCode():
+        _knockFailed(session, 'Wrong code. Check it with the host.',
+            toList: false);
+      case Full():
+        _knockFailed(session, 'That room is full.', toList: true);
+      case Offer(:final code):
+        _stopReplyWatch();
+        setState(() => _knockStatus = 'Connecting to room ${room.tag}…');
+        try {
+          final sdp = await transport
+              .join(OnlineCode.decode(code, OnlineCode.hostType));
+          if (!mounted || _session != session) return;
+          await _lobby.sendToRoom(room, ticket,
+              RoomNote.answer(OnlineCode.encode(sdp, OnlineCode.answerType)));
+        } on OtherVersionCode {
+          _knockFailed(session, _otherVersion, toList: true);
+        } catch (error) {
+          debugPrint('Joining the room failed: $error');
+          _knockFailed(session, 'Could not reach the host.', toList: false);
+        }
+      default:
+      // A note this game doesn't know: the timeout takes it from here.
+    }
+  }
+
+  /// Ends a knock, or the room's game it led to, back at the code, or at
+  /// the list for a room there is no point knocking on again.
+  void _knockFailed(OnlineSession session, String? error,
+      {required bool toList}) {
+    if (!mounted || _started || _session != session) {
+      return;
+    }
+
+    _endKnock();
+    session.onClosed = null;
+    session.close();
+    _session = null;
+    if (toList) {
+      _findRooms(error: error);
+    } else {
       setState(() {
-        _ownCode = OnlineCode.encode(sdp, OnlineCode.answerType);
-        _step = _Step.answering;
+        _step = _Step.roomCode;
         _busy = false;
+        _error = error;
       });
-    } on OtherVersionCode {
-      fail(_otherVersion);
-    } on FormatException {
-      fail(_notACode);
+    }
+  }
+
+  void _cancelKnock() {
+    final session = _session;
+    if (session != null) {
+      _knockFailed(session, null, toList: false);
+    }
+  }
+
+  void _endKnock() {
+    _knockTimer?.cancel();
+    _knockTimer = null;
+    _stopReplyWatch();
+  }
+
+  void _stopReplyWatch() {
+    _stopWaitingForReply?.call();
+    _stopWaitingForReply = null;
+  }
+
+  /// The answer stays on the screen all the same: the host may not get it.
+  Future<void> _mailAnswer(
+      OnlineSession session, Uint8List mailbox, String answer) async {
+    try {
+      await _lobby.send(mailbox, answer);
     } catch (error) {
-      debugPrint('Join failed: $error');
-      fail('Could not reach the host. Another browser?');
+      debugPrint('Mailing the answer failed: $error');
+      return;
+    }
+    if (mounted && _session == session && _step == _Step.answering) {
+      setState(() => _answerMailed = true);
     }
   }
 
@@ -428,8 +785,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
           ? [_handover(code)]
           : [
               const GameText(
-                'No server: swap the codes with the other players,\n'
-                'the browsers connect directly.',
+                'Invite the other players:\n'
+                'the browsers connect to each other directly.',
                 fontSize: _statusSize,
                 align: TextAlign.center,
               ),
@@ -451,6 +808,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
                   // The host stays in its own game.
                   canRemove: (entry) => entry.driver != MatchSetup.hostDriver,
                 ),
+                ..._roomLines(),
               ],
               if (_step == _Step.joined) ...[
                 ModeSwitch(survival: _setup.survival),
@@ -459,6 +817,31 @@ class _OnlineMenuState extends State<OnlineMenu> {
                   roster: _setup.roster,
                   myDriver: _session?.myDriver ?? '',
                   teams: _setup.survival ? const [0] : const [0, 1],
+                ),
+              ],
+              if (_step == _Step.rooms)
+                GameText(
+                  switch (_roomsListed) {
+                    null => 'Looking for rooms…',
+                    false => "Rooms need the game's site.\n"
+                        'Join with a link instead.',
+                    true when _listings.isEmpty => 'No rooms are open yet.',
+                    true => 'Pick a room, then type its code.',
+                  },
+                  fontSize: _statusSize,
+                  align: TextAlign.center,
+                ),
+              if (_step == _Step.roomCode && _chosenRoom != null) ...[
+                GameText(
+                  'Room ${_chosenRoom!.tag}: ${_seats(_chosenRoom!.info)}\n'
+                  'Type the code its host gave you:',
+                  fontSize: _statusSize,
+                  align: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: 260,
+                  child: _CodeField(controller: _codeInput, hint: 'Room code'),
                 ),
               ],
               if (_step == _Step.joining)
@@ -483,8 +866,11 @@ class _OnlineMenuState extends State<OnlineMenu> {
             ],
       buttons: {
         if (_step == _Step.pick) 'HOST A GAME': _host,
+        if (_step == _Step.pick) 'FIND A ROOM': _findRooms,
         if (_step == _Step.pick)
           'JOIN A GAME': () => setState(() => _step = _Step.joining),
+        if (_step == _Step.rooms) ..._roomButtons(),
+        if (_step == _Step.roomCode) 'ENTER': _knock,
         if (_step == _Step.joining && !_busy) 'GET THE ANSWER CODE': _join,
         if (_step == _Step.joining && !_busy && _canScan)
           'SCAN THE HOST CODE': _openScanner,
@@ -492,6 +878,10 @@ class _OnlineMenuState extends State<OnlineMenu> {
           'CLOSE THE CAMERA': _closeScanner,
         if (_step == _Step.hosting && !_awaitingAnswer) ...{
           if (!_setup.isFull) 'INVITE A PLAYER': _invite,
+          if (_door?.room == null && !(_door?.opening ?? false))
+            'OPEN A ROOM': _openRoom,
+          if (_door?.room != null)
+            'CLOSE THE ROOM': () => setState(_door!.close),
           if (!_setup.isFull) 'ADD BOT': _addBot,
           if (_canStart) 'START': _start,
         },
@@ -500,8 +890,13 @@ class _OnlineMenuState extends State<OnlineMenu> {
         if (canAnswer && _scanAvailable)
           (_scanning ? 'SHOW QR' : 'SCAN'):
               _scanning ? _closeScanner : _openScanner,
-        // An invite nobody answers is taken back, not the whole lobby.
-        'BACK': _awaitingAnswer ? _dropInvite : widget.onBack,
+        'BACK': switch (_step) {
+          _Step.rooms => _leaveRooms,
+          _Step.roomCode => _findRooms,
+          _Step.knocking => _cancelKnock,
+          // An invite nobody answers is taken back, not the whole lobby.
+          _ => _awaitingAnswer ? _dropInvite : widget.onBack,
+        },
       },
     );
   }
@@ -539,11 +934,21 @@ class _OnlineMenuState extends State<OnlineMenu> {
     if (hosting) {
       explanation = touch
           ? 'Their phone scans this\n'
-              'to join. Then scan\n'
-              'their answer, or paste it:'
+              'to join. Their answer\n'
+              'comes back by itself,\n'
+              'or scan it or paste it:'
           : 'Send this link to\n'
-              'the joining player,\n'
-              'then paste their answer:';
+              'the joining player.\n'
+              'Their answer comes back\n'
+              'by itself, or paste it:';
+    } else if (_answerMailed) {
+      explanation = touch
+          ? 'Sent to the host.\n'
+              'If nothing happens,\n'
+              "the host's phone scans this."
+          : 'Sent to the host.\n'
+              'If nothing happens,\n'
+              'send this answer back.';
     } else {
       explanation = touch
           ? "The host's phone\nscans this."
@@ -579,9 +984,33 @@ class _OnlineMenuState extends State<OnlineMenu> {
     );
   }
 
+  /// The host's room, and who is on the way in through it.
+  List<Widget> _roomLines() {
+    final door = _door;
+    final room = door?.room;
+    final code = door?.code;
+    return [
+      if (door?.opening ?? false)
+        const GameText('Opening the room…',
+            fontSize: _statusSize, align: TextAlign.center),
+      if (room != null && code != null) ...[
+        const SizedBox(height: 12),
+        GameText('Room ${room.tag} is on the list. Its code:',
+            fontSize: _statusSize, align: TextAlign.center),
+        // A plain face: the pixel one draws S like 5.
+        GameText(RoomCode.format(code),
+            fontSize: 32, fontFamily: null, align: TextAlign.center),
+        if (door!.hasGuestsComing)
+          const GameText('A player is coming in…',
+              fontSize: _statusSize, align: TextAlign.center),
+      ],
+    ];
+  }
+
   /// What is going on, and what went wrong.
   List<Widget> _statusLines() {
     final waiting = switch (_step) {
+      _Step.knocking => _knockStatus,
       _Step.hosting when _busy =>
         _ownCode == null ? 'Making the invite…' : 'Connecting…',
       _Step.joining when _busy => 'Making the answer…',

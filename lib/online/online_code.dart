@@ -19,6 +19,11 @@ class OtherVersionCode extends FormatException {
 /// A code carries the [OnlineMessage.protocol] it was made for, so a code
 /// from another version of the game, such as one an old copy cached on a
 /// phone made, is turned away before the browsers connect.
+///
+/// A host's code may also carry the secret of the mailbox its guest's
+/// answer comes back through (see Mailbox). It rides after everything else,
+/// where copies made before it stop reading, so they still take the code
+/// and swap the answer by hand.
 class OnlineCode {
   /// The host's offer, and a guest's answer: the type lets each side call
   /// out a code pasted on the wrong one, instead of failing deep in WebRTC.
@@ -33,9 +38,12 @@ class OnlineCode {
   static const _packedBeforeProtocol = 2;
   static const _jsonBeforeProtocol = 1;
 
-  static String encode(String sdp, String type) {
+  /// Marks the mailbox secret after the candidates of a packed code.
+  static const _mailboxTag = 0x6D;
+
+  static String encode(String sdp, String type, {Uint8List? mailbox}) {
     try {
-      return base64Url.encode(_pack(sdp, type));
+      return base64Url.encode(_pack(sdp, type, mailbox));
     } on Object catch (error) {
       // An SDP with a shape the packer doesn't know still works as JSON.
       debugPrint('Code packing fell back to JSON: $error');
@@ -44,14 +52,23 @@ class OnlineCode {
         'p': OnlineMessage.protocol,
         't': type,
         'sdp': sdp,
+        if (mailbox != null) 'm': base64Url.encode(mailbox),
       })));
     }
   }
 
+  /// The session description a code carries; see [read].
+  static String decode(String code, String expectedType) =>
+      read(code, expectedType).sdp;
+
+  /// The session description a code carries, and its mailbox secret if it
+  /// has one.
+  ///
   /// Throws [OtherVersionCode] on a code another version of the game made,
   /// and [FormatException] on anything else that is not a code this game
   /// made, or a code of a type other than [expectedType].
-  static String decode(String code, String expectedType) {
+  static ({String sdp, Uint8List? mailbox}) read(
+      String code, String expectedType) {
     try {
       return _decode(code.trim(), expectedType);
     } on FormatException {
@@ -62,7 +79,8 @@ class OnlineCode {
     }
   }
 
-  static String _decode(String code, String expectedType) {
+  static ({String sdp, Uint8List? mailbox}) _decode(
+      String code, String expectedType) {
     final bytes = base64Url.decode(code);
     if (bytes.length > 1 && bytes[0] == _format) {
       _checkProtocol(bytes[1]);
@@ -89,7 +107,11 @@ class OnlineCode {
     if (decoded['t'] != expectedType) {
       throw const FormatException('A code of the other side');
     }
-    return sdp;
+    final mailbox = decoded['m'];
+    return (
+      sdp: sdp,
+      mailbox: mailbox is String ? base64Url.decode(mailbox) : null,
+    );
   }
 
   static bool _isType(int byte) =>
@@ -107,8 +129,9 @@ class OnlineCode {
   //   fingerprint: 32 bytes,
   //   candidates: count, then per candidate flags(protocol, type, raddr?),
   //   foundation u32, priority u32, port u16, address (kind + bytes),
-  //   and for the srflx kind the same address + port again.
-  static Uint8List _pack(String sdp, String type) {
+  //   and for the srflx kind the same address + port again,
+  //   then maybe the mailbox: tag 'm' + len + secret.
+  static Uint8List _pack(String sdp, String type, Uint8List? mailbox) {
     final lines = sdp.split(RegExp(r'\r?\n'));
     String field(String prefix) {
       final line = lines.firstWhere((line) => line.startsWith(prefix),
@@ -142,6 +165,11 @@ class OnlineCode {
     out.addByte(candidates.length);
     for (final candidate in candidates) {
       _packCandidate(out, candidate.substring('a=candidate:'.length));
+    }
+    if (mailbox != null) {
+      out.addByte(_mailboxTag);
+      out.addByte(mailbox.length);
+      out.add(mailbox);
     }
     return Uint8List.fromList(out.toBytes());
   }
@@ -209,7 +237,8 @@ class OnlineCode {
     out.add(bytes);
   }
 
-  static String _unpack(Uint8List bytes, String expectedType) {
+  static ({String sdp, Uint8List? mailbox}) _unpack(
+      Uint8List bytes, String expectedType) {
     final data = ByteData.sublistView(bytes);
     // Past the format and the protocol.
     var at = 2;
@@ -265,9 +294,18 @@ class OnlineCode {
           '$port typ $type$relaySource generation 0');
     }
 
+    Uint8List? mailbox;
+    if (at + 1 < bytes.length && bytes[at] == _mailboxTag) {
+      final end = at + 2 + bytes[at + 1];
+      // A cut-off secret is none: the answer goes by hand.
+      if (end <= bytes.length) {
+        mailbox = bytes.sublist(at + 2, end);
+      }
+    }
+
     // The offer offers to be either end (actpass), the answer is active.
     final setup = expectedType == hostType ? 'actpass' : 'active';
-    return 'v=0\r\n'
+    final sdp = 'v=0\r\n'
         'o=- 0 0 IN IP4 0.0.0.0\r\n'
         's=-\r\n'
         't=0 0\r\n'
@@ -284,6 +322,7 @@ class OnlineCode {
         'a=max-message-size:262144\r\n'
         '${candidates.join('\r\n')}'
         '${candidates.isEmpty ? '' : '\r\n'}';
+    return (sdp: sdp, mailbox: mailbox);
   }
 
   /// Reads an address at [at]; the record's second half is the next offset.
