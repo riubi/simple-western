@@ -2,10 +2,12 @@ import 'dart:math';
 
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
+import 'package:flutter/painting.dart' show TextStyle;
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/bot_skill.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/config/team.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
@@ -18,8 +20,9 @@ import 'package:simple_western/online/online_session.dart';
 import 'package:simple_western/scene/match.dart';
 
 /// Bandits coming at the players in waves, each bigger and quicker than the
-/// last, until the players fall. Between waves the players get their breath
-/// back: some health and a full clip.
+/// last, until the players fall. Every fifth wave the gang's boss rides in
+/// ahead of it. Between waves the players get their breath back: some
+/// health and a full clip.
 ///
 /// Added to a [Match], it brings the bandits into its arena, and shows the
 /// wave and the bandits down in a [WaveScore].
@@ -46,6 +49,26 @@ class Survival extends Component with ParentIsA<Match> {
   static const _banditHp = 3;
   static const _bandits = [Fighter.bandit, Fighter.ranger];
 
+  /// Every this many waves the gang's boss comes first: with a shotgun,
+  /// tougher than four bandits and tougher at each next time, up to a
+  /// most, and with a word for the players as it comes in.
+  static const _bossEvery = 5;
+  static const _boss = Fighter.outlaw;
+  static const _bossWeapon = Weapon.shotgun;
+  static const _bossHp = 12;
+  static const _bossHpStep = 4;
+  static const _mostBossHp = 20;
+
+  /// What names the boss over its health, and what it may say coming in.
+  static const _bossLabel = 'B';
+  static const _bossPhrases = [
+    'Who shot\nmy boys?',
+    "This town ain't big\nenough for us!",
+    'Time to meet\nyour maker!',
+    "I'm the law\naround here now!",
+    'Reach for the sky!',
+  ];
+
   /// The bandits fight as the right team, against the players' left one.
   static const banditTeam = Team.right;
 
@@ -69,6 +92,11 @@ class Survival extends Component with ParentIsA<Match> {
   static const _bannerStartScale = .6;
   static const _bannerGrowTime = .25;
   static const _bannerTime = 1.6;
+
+  /// What a boss wave's banner says under the number, and how big.
+  static const _bossNotice = 'THE BOSS RIDES IN';
+  static const _noticeHeight = _bannerHeight + 28;
+  static const _noticeFontSize = 14.0;
 
   /// The bandit ids start past any roster id, so the gameplay messages tag
   /// a bandit like they tag a player.
@@ -126,6 +154,18 @@ class Survival extends Component with ParentIsA<Match> {
   static double reactionTime(int wave) => max(BotSkill.duelist.reactionTime,
       _firstReactionTime - _reactionStep * (wave - 1));
 
+  /// Whether the gang's boss comes ahead of a [wave].
+  static bool isBossWave(int wave) => wave % _bossEvery == 0;
+
+  /// Whether the next bandit of [wave], with [toCome] still to come, is its
+  /// boss: a boss wave's first.
+  static bool isBossNext(int wave, {required int toCome}) =>
+      isBossWave(wave) && toCome == waveSize(wave);
+
+  /// The boss's hit points in a boss [wave].
+  static int bossHp(int wave) =>
+      min(_mostBossHp, _bossHp + _bossHpStep * (wave ~/ _bossEvery - 1));
+
   @override
   Future<void> onLoad() async {
     // The bandits come in mid-fight: their shadows are baked now, so the
@@ -134,6 +174,8 @@ class Survival extends Component with ParentIsA<Match> {
       await PlayerAnimation.prepareShadows(
           parent.game.images, PlayerAnimationSet.of(fighter, team: banditTeam));
     }
+    await PlayerAnimation.prepareShadows(parent.game.images,
+        PlayerAnimationSet.of(_boss, team: banditTeam, weapon: _bossWeapon));
 
     // On the screen rather than in the match, so it stays put and clear of
     // the street, whatever the size of the screen.
@@ -181,12 +223,14 @@ class Survival extends Component with ParentIsA<Match> {
   /// Raises dust where the next bandit comes in, just past a wall where the
   /// setting lets people in, and brings it in a moment later.
   void _sendBandit() {
+    final boss = isBossNext(_wave, toCome: _toCome);
     _toCome--;
     _onField++;
 
     final arena = Match.battleSize;
-    final fromLeft =
-        _wave > _wavesFromRight && _random.nextDouble() < _fromLeftChance;
+    final fromLeft = !boss &&
+        _wave > _wavesFromRight &&
+        _random.nextDouble() < _fromLeftChance;
     final width = Player.standingSize.x;
     final height = Player.standingSize.y;
     final (top, bottom) = parent.battle.map.setting.entry;
@@ -202,18 +246,31 @@ class Survival extends Component with ParentIsA<Match> {
       count: 8,
       spread: 6,
     ));
-    _after(_warning, () => _bringIn(at));
+    _after(_warning, () => _bringIn(at, boss: boss));
   }
 
-  void _bringIn(Vector2 at) {
-    final fighter = _bandits[_random.nextInt(_bandits.length)];
+  void _bringIn(Vector2 at, {required bool boss}) {
+    final (fighter, weapon, hp, phrase) = boss
+        ? (
+            _boss,
+            _bossWeapon,
+            bossHp(_wave),
+            _random.nextInt(_bossPhrases.length)
+          )
+        : (
+            _bandits[_random.nextInt(_bandits.length)],
+            Weapon.revolver,
+            _banditHp,
+            null
+          );
     final bandit = Bot(
-      PlayerAnimationSet.of(fighter, team: banditTeam),
+      PlayerAnimationSet.of(fighter, team: banditTeam, weapon: weapon),
       targets: _players,
       // Slow to think, the bandits would walk up and down past the
       // players' line; they stop on it instead.
       skill: BotSkill(
-          reactionTime: reactionTime(_wave), hp: _banditHp, stopsOnLine: true),
+          reactionTime: reactionTime(_wave), hp: hp, stopsOnLine: true),
+      label: labelOf(boss: boss),
     );
     bandit.addEliminationListener(() => _onBanditDown(bandit));
 
@@ -222,10 +279,23 @@ class Survival extends Component with ParentIsA<Match> {
     if (session != null) {
       final id = _nextBanditId++;
       bandit.add(NetReporter(bandit, id, session.send));
-      session.send(OnlineMessage.encodeSpawn(id, fighter, at.x, at.y));
+      session.send(OnlineMessage.encodeSpawn(id, fighter, at.x, at.y,
+          weapon: weapon, hp: hp, phrase: phrase));
     }
 
     parent.bringIn(bandit, at);
+    greet(bandit, phrase);
+  }
+
+  /// What names a bandit over its health: the boss is B, as the players
+  /// are numbered; the others go nameless.
+  static String labelOf({required bool boss}) => boss ? _bossLabel : '';
+
+  /// Has a [bandit] just come in say the boss's [phrase], if it has one.
+  static void greet(Player bandit, int? phrase) {
+    if (phrase != null && phrase >= 0 && phrase < _bossPhrases.length) {
+      bandit.sayPhrase(_bossPhrases[phrase]);
+    }
   }
 
   void _onBanditDown(Bot bandit) {
@@ -259,7 +329,8 @@ class Survival extends Component with ParentIsA<Match> {
   }
 
   /// Guest only: takes the host's score. A wave past the current one was
-  /// just announced: the banner pops up and the players breathe.
+  /// just announced: the banner pops up and, as on the host's screen after
+  /// a cleared wave, the players breathe.
   void applyWave(WaveMessage message) {
     if (_isHost) {
       return;
@@ -268,20 +339,30 @@ class Survival extends Component with ParentIsA<Match> {
     if (message.wave > _wave) {
       _wave = message.wave;
       _announceWave(message.wave);
-      _breathe();
+      // The host breathes only after a wave, not before the first.
+      if (message.wave > 1) {
+        _breathe();
+      }
     }
     _kills = message.kills;
     _showScore();
   }
 
-  /// Between waves: the players here get some health and a full clip back,
-  /// and crows come down on the quiet street, after any cover is back up.
+  /// Between waves: the players here get some health, a full clip and
+  /// another stick of dynamite back, which their reports show on the other
+  /// screens; crows come down on the quiet street, after any cover is back
+  /// up, and the horses that ran off come back.
   void _breathe() {
     for (final player in _localPlayers) {
       player.heal(_heal);
       player.gun.refill();
+      if (!player.eliminated) {
+        player.giveStick();
+      }
     }
-    parent.battle.landCrows();
+    parent.battle
+      ..landCrows()
+      ..bringHorsesBack();
   }
 
   void _showScore() => _score.show(wave: max(_wave, 1), kills: _kills);
@@ -295,17 +376,29 @@ class Survival extends Component with ParentIsA<Match> {
   }
 
   /// Pops up the number of the wave about to come in the middle of the
-  /// arena.
+  /// arena, and that the boss comes ahead of it, if it does.
   void _announceWave(int wave) {
-    final banner = TextComponent(
-      text: 'WAVE $wave',
-      anchor: Anchor.center,
-      position: Vector2(0, Match.battlePosition.y + _bannerHeight),
-      scale: Vector2.all(_bannerStartScale),
-      textRenderer: TextPaint(
+    _popUp('WAVE $wave',
+        height: _bannerHeight,
         style: GameTextStyle.build(
-            isTitle: true, fontSize: _bannerFontSize, height: 1),
-      ),
+            isTitle: true, fontSize: _bannerFontSize, height: 1));
+    if (isBossWave(wave)) {
+      _popUp(_bossNotice,
+          height: _noticeHeight,
+          style: GameTextStyle.build(
+              fontSize: _noticeFontSize, letterSpacing: 3, height: 1));
+    }
+  }
+
+  /// Pops up [text] [height] below the top of the arena: it grows to its
+  /// size and is gone a moment later.
+  void _popUp(String text, {required double height, required TextStyle style}) {
+    final banner = TextComponent(
+      text: text,
+      anchor: Anchor.center,
+      position: Vector2(0, Match.battlePosition.y + height),
+      scale: Vector2.all(_bannerStartScale),
+      textRenderer: TextPaint(style: style),
     );
     banner.addAll([
       ScaleEffect.to(

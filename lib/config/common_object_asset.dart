@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:flame/components.dart';
+
 enum CommonObjectAsset {
   cactus(
     asset: 'objects/cactus.png',
@@ -78,7 +80,42 @@ enum CommonObjectAsset {
     chipColor: Color(0xFF847460),
   ),
 
-  // What stands along the town's street outside the arena, only to be seen.
+  // Boot Hill's cover: headstones bullets only chip, and coffins stood on
+  // end that they break.
+  tombstone(
+    asset: 'objects/tombstone.png',
+    hitbox: (20, 22),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFA8977E),
+  ),
+  coffin(
+    asset: 'objects/coffin.png',
+    hitbox: (16, 28),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFB06E22),
+    maxHp: 4,
+  ),
+  // A ranch's bale of hay.
+  hay(
+    asset: 'objects/hay.png',
+    hitbox: (28, 18),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFE8C872),
+    maxHp: 4,
+  ),
+
+  // What stands outside the arena, only to be seen: a wooden cross over a
+  // grave, and along the town's street:
+  cross(
+    asset: 'objects/cross.png',
+    hitbox: (14, 18),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
+  ),
   lamp(
     asset: 'objects/lamp.png',
     hitbox: (10, 44),
@@ -158,6 +195,11 @@ enum CommonObjectAsset {
   final bool explodes;
 
   bool get isBreakable => maxHp != null;
+
+  /// Where the prop stands on the ground with its top-left corner at
+  /// [topLeft].
+  Rect footprintAt(Vector2 topLeft) =>
+      Rect.fromLTWH(topLeft.x, topLeft.y, hitbox.$1, hitbox.$2);
 
   /// The prop battered by bullets, as big as [asset].
   String get damagedAsset => asset.replaceFirst('.png', '-hit.png');

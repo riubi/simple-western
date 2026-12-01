@@ -535,22 +535,58 @@ def tiled_noise(rng, cell):
     return at
 
 
-def ground():
-    rng = random.Random(11)
-    art = blank(GROUND_WIDTH, GROUND_HEIGHT, SAND)
-
-    def put(x, y, colour):
-        art[y % GROUND_HEIGHT][x % GROUND_WIDTH] = colour
-
-    # Wide, faint patches of darker and paler sand.
+def ground_patches(art, rng, patch, pale, coarseness=.7, cuts=(.64, .3)):
+    """Wide, faint patches of [patch] and [pale] over a ground's [art]:
+    smooth noise, [coarseness] of it wide and the rest finer, dithered at
+    the edges; [patch] above the first of [cuts], [pale] below the second."""
     coarse, fine = tiled_noise(rng, 32), tiled_noise(rng, 16)
     for y in range(GROUND_HEIGHT):
         for x in range(GROUND_WIDTH):
-            n = coarse(x, y) * .7 + fine(x, y) * .3 + (BAYER[y % 4][x % 4] / 16 - .5) * .08
-            if n > .64:
-                art[y][x] = SAND_PATCH
-            elif n < .3:
-                art[y][x] = SAND_PALE
+            n = (coarse(x, y) * coarseness + fine(x, y) * (1 - coarseness)
+                 + (BAYER[y % 4][x % 4] / 16 - .5) * .08)
+            if n > cuts[0]:
+                art[y][x] = patch
+            elif n < cuts[1]:
+                art[y][x] = pale
+
+
+def ground_putter(art):
+    """Puts a colour on a ground's [art], wrapping round its edges so it
+    repeats without a seam."""
+    def put(x, y, colour):
+        art[y % GROUND_HEIGHT][x % GROUND_WIDTH] = colour
+
+    return put
+
+
+def pebbles(rng, put, count, lit, mid, shade):
+    """[count] pebbles about the ground, lit from the top left."""
+    for _ in range(count):
+        x, y = rng.randrange(GROUND_WIDTH), rng.randrange(GROUND_HEIGHT)
+        if rng.random() < .6:
+            put(x, y, mid)
+            put(x + 1, y + 1, shade)
+        else:
+            put(x, y, lit)
+            put(x + 1, y, mid)
+            put(x, y + 1, mid)
+            put(x + 1, y + 1, shade)
+
+
+def grain(rng, put, share, colours):
+    """A fine grain: one pixel in [share] of one of [colours]."""
+    for _ in range(GROUND_WIDTH * GROUND_HEIGHT // share):
+        put(rng.randrange(GROUND_WIDTH), rng.randrange(GROUND_HEIGHT),
+            colours[int(rng.random() * len(colours))])
+
+
+def ground():
+    rng = random.Random(11)
+    art = blank(GROUND_WIDTH, GROUND_HEIGHT, SAND)
+    put = ground_putter(art)
+
+    # Wide, faint patches of darker and paler sand.
+    ground_patches(art, rng, SAND_PATCH, SAND_PALE)
 
     # Ripples the wind left: short wavy lines in small groups.
     for _ in range(12):
@@ -565,22 +601,8 @@ def ground():
                 if i % 3 != 2:
                     put(start + i, y + line * 3 + wave - 1, RIPPLE_CREST)
 
-    # Pebbles, lit from the top left.
-    for _ in range(60):
-        x, y = rng.randrange(GROUND_WIDTH), rng.randrange(GROUND_HEIGHT)
-        if rng.random() < .6:
-            put(x, y, PEBBLE)
-            put(x + 1, y + 1, PEBBLE_SHADE)
-        else:
-            put(x, y, PEBBLE_LIT)
-            put(x + 1, y, PEBBLE)
-            put(x, y + 1, PEBBLE)
-            put(x + 1, y + 1, PEBBLE_SHADE)
-
-    # A fine grain.
-    for _ in range(GROUND_WIDTH * GROUND_HEIGHT // 90):
-        put(rng.randrange(GROUND_WIDTH), rng.randrange(GROUND_HEIGHT),
-            RIPPLE if rng.random() < .5 else RIPPLE_CREST)
+    pebbles(rng, put, 60, PEBBLE_LIT, PEBBLE, PEBBLE_SHADE)
+    grain(rng, put, 90, (RIPPLE, RIPPLE_CREST))
     return art
 
 

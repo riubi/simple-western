@@ -13,9 +13,11 @@ and test your skills in fast-paced shootouts!
 
 Pick one or two players in the lobby with `< 1 PLAYER >`.
 
-- **Duel**: alone against a bot, or two players against each other.
+- **Duel**: alone against a bot, or two players against each other, in the desert, a red canyon, on Boot Hill among
+  the graves, at a ranch or in the town.
 - **Survival**: alone or together, hold the town's main street against waves of bandits, each bigger and quicker
-  than the last. You get some health and a full clip back between waves.
+  than the last. Every fifth wave the gang's boss rides in first, with a shotgun and plenty of health. You get some
+  health, a full clip and another stick of dynamite back between waves.
 - **Online Duel** (in a browser): two players on two devices, connected directly over WebRTC. One player hosts
   and sends the invite link to the other (any messenger works, or the other phone scans the QR). The guest's answer
   comes back by itself through the site's lobby (`web/lobby.php`), sealed with a key only the invite carries, so
@@ -27,22 +29,32 @@ Pick one or two players in the lobby with `< 1 PLAYER >`.
   the host's browser and travels sealed to it, so the site never sees it; the site caps how many
   knocks a room takes, which keeps codes from being guessed.
 
+Every round lays the cover out anew. It stays fair: each team gets the same cover, about as far from it and on the same
+rows, just not where a mirror would put it, and a few pieces stand on the middle line.
+
 Red **powder barrels**, marked with a cross, blow up when shot: everyone near is hurt, the cover around takes a
 beating and the barrels nearby go up too. Plain wooden barrels only break.
+
+Players carry two sticks of **dynamite** (three at most); bots carry none. A stick flies over the cover, lands a good way
+ahead, further up or down the street if you throw it while walking up or down, and blows up like a powder barrel
+two seconds after the throw. Bots run from a lit stick.
+
+The horses tied up along the town's street or grazing at the ranch don't like gunfire: a bullet close by or any blast
+and they bolt, coming back once it goes quiet.
 
 ---
 
 ## 🕹 **Controls**
 
-| Player         | Movement     | Shoot         | Reload  | Pause    |
-|----------------|--------------|---------------|---------|----------|
-| **P1 (Left)**  | `WASD`       | `Space`       | `R`     | `Esc`    |
-| **P2 (Right)** | `Arrow Keys` | `Right Shift` | `Enter` | `Esc`    |
+| Player         | Movement     | Shoot         | Reload  | Dynamite | Pause    |
+|----------------|--------------|---------------|---------|----------|----------|
+| **P1 (Left)**  | `WASD`       | `Space`       | `R`     | `E`      | `Esc`    |
+| **P2 (Right)** | `Arrow Keys` | `Right Shift` | `Enter` | `/`      | `Esc`    |
 
 ### 📱 Phones and tablets
 
-The game also runs on touch screens, in landscape. Move with the stick in the bottom-left corner, shoot and reload
-with the buttons on the right, pause with `II`. On touch screens the modes for one player are available: the others need
+The game also runs on touch screens, in landscape. Move with the stick in the bottom-left corner, shoot, reload
+and throw dynamite (`TNT`) with the buttons on the right, pause with `II`. On touch screens the modes for one player are available: the others need
 two players on one keyboard.
 
 The web build is a PWA: open it in a phone's browser and add it to the home screen to play full screen, offline.

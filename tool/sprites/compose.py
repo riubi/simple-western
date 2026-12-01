@@ -41,8 +41,8 @@ def layered(under, over):
 
 
 def sheet(frames):
-    """Puts frames side by side."""
-    return [sum((frame[y] for frame in frames), []) for y in range(FRAME)]
+    """Puts frames, all as high, side by side."""
+    return [sum((frame[y] for frame in frames), []) for y in range(len(frames[0]))]
 
 
 def preview(rows, scale, crop=(2, 32, 8, 30),

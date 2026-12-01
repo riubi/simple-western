@@ -7,6 +7,7 @@ import 'package:flame/sprite.dart';
 import 'package:simple_western/behavioral/between.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
+import 'package:simple_western/behavioral/skittish.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/player.dart';
@@ -42,7 +43,7 @@ typedef _Step = ({_Pose pose, double time, double hop, bool turn});
 /// arena. Between waves crows glide back in, flare their wings and land.
 ///
 /// Its position is the spot on the ground under it, where its shadow is.
-class Crow extends PositionComponent {
+class Crow extends PositionComponent with Skittish {
   static const _asset = 'objects/crow.png';
 
   /// A frame of the sheet, and how many poses it holds.
@@ -202,6 +203,7 @@ class Crow extends PositionComponent {
   /// Startles the crow with a fright at [from], unless it already flies or
   /// is about to: it crouches, and springs up a moment later. Caught in a
   /// hop, it drops back to the ground first.
+  @override
   void startle(Vector2 from) {
     if (_flight != _Flight.sitting || _scare != null) {
       return;

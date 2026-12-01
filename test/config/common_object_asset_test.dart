@@ -10,7 +10,7 @@ import '../png.dart';
 void main() {
   const images = 'assets/images';
 
-  test('wood and cactus break, trees, rocks and plants do not', () {
+  test('wood, hay and cactus break, trees, stone and plants do not', () {
     expect(
       [
         for (final asset in CommonObjectAsset.values)
@@ -21,6 +21,8 @@ void main() {
         CommonObjectAsset.barrel,
         CommonObjectAsset.powderBarrel,
         CommonObjectAsset.crates,
+        CommonObjectAsset.coffin,
+        CommonObjectAsset.hay,
       ],
     );
   });
@@ -51,6 +53,22 @@ void main() {
   test('every prop has its image', () {
     for (final asset in CommonObjectAsset.values) {
       expect(File('$images/${asset.asset}').existsSync(), isTrue,
+          reason: '$asset');
+    }
+  });
+
+  test('a prop is drawn about as big as where it stands', () {
+    // The horse's image is a sheet of its poses.
+    for (final asset in CommonObjectAsset.values
+        .where((a) => a != CommonObjectAsset.horse)) {
+      final (width, height) = pngSize('$images/${asset.asset}');
+      // Drawn at half size, it may stick out a little past its footprint,
+      // and the trees and buildings rise well over it.
+      expect(width / 2, greaterThanOrEqualTo(asset.hitbox.$1 - 4),
+          reason: '$asset');
+      expect(width / 2, lessThanOrEqualTo(asset.hitbox.$1 * 3.5),
+          reason: '$asset');
+      expect(height / 2, lessThanOrEqualTo(asset.hitbox.$2 * 2),
           reason: '$asset');
     }
   });

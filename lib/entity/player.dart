@@ -21,6 +21,7 @@ import 'package:simple_western/entity/gun.dart';
 import 'package:simple_western/entity/player_animation.dart';
 import 'package:simple_western/game_app.dart';
 import 'package:simple_western/interface/floating_text.dart';
+import 'package:simple_western/object/dynamite.dart';
 
 class Player extends PositionComponent
     with
@@ -51,6 +52,23 @@ class Player extends PositionComponent
   static const _flinchDistance = 2.0;
   static const _flinchTime = .05;
   static const _flinchReturnTime = .1;
+
+  /// Sticks of dynamite a fighter starts with, and the most it carries.
+  static const startSticks = 2;
+  static const mostSticks = 3;
+
+  /// Where the hand lets go of a stick: this far ahead of the middle of
+  /// the body and down from its top. How far ahead the stick comes down,
+  /// and how far up or down the ground when thrown while walking up or
+  /// down.
+  static const _handReach = 6.0;
+  static const _handHeight = 12.0;
+  static const throwReach = 150.0;
+  static const _throwAside = 50.0;
+
+  /// The least room a stick lands from the arena's sides, so it lies in it
+  /// after skipping on.
+  static const _throwEdge = 12.0;
 
   static const _helloPhrases = [
     "Let's see who's faster!",
@@ -83,6 +101,14 @@ class Player extends PositionComponent
   /// Whether the player said the gun is empty since it last held a round,
   /// so holding the trigger doesn't say it at every click.
   bool _saidNoAmmo = false;
+
+  /// Whether the player carries dynamite: people do, bots don't.
+  final bool carriesDynamite;
+
+  /// Sticks of dynamite left, and whether the key to throw one is still
+  /// held since it threw the last: a stick a press.
+  late int _sticks = carriesDynamite ? startSticks : 0;
+  bool _throwHeld = false;
   final Gun gun;
   final String label;
 
@@ -97,12 +123,23 @@ class Player extends PositionComponent
   /// the [fireShot] seed the other screens fire it with.
   void Function(Vector2 muzzle, double direction, int seed)? onShot;
 
+  /// Fires when a stick of dynamite leaves the hand, on the owner's screen
+  /// only, with where it leaves the hand and where it comes down.
+  void Function(Vector2 hand, Vector2 target)? onThrow;
+
+  /// Hit points at full health: as many as a person has, unless given.
+  final int _fullHp;
+
   /// [animationSet] says what the player looks like, which gun it carries
-  /// and for which team.
+  /// and for which team. [maxHp] makes it tougher or weaker than a person.
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
-      {this.label = '', this.isRemote = false})
+      {this.label = '',
+      this.isRemote = false,
+      int? maxHp,
+      this.carriesDynamite = true})
       : gun = Gun(animationSet.weapon),
         team = animationSet.team,
+        _fullHp = maxHp ?? _maxHp,
         super(size: standingSize) {
     initControl(_xSpeed, _ySpeed, keySet, () => animation.isBlocked);
 
@@ -122,7 +159,7 @@ class Player extends PositionComponent
   }
 
   @override
-  int get maxHp => _maxHp;
+  int get maxHp => _fullHp;
 
   @override
   bool get isExternallyDriven => isRemote;
@@ -139,8 +176,73 @@ class Player extends PositionComponent
     if (!animation.isReloading) {
       _stopReloadingWhenFull();
     }
+    _watchThrowKey();
 
     super.update(dt);
+  }
+
+  int get sticks => _sticks;
+
+  /// Gives the player another stick of dynamite, up to [mostSticks], if it
+  /// carries any.
+  void giveStick() {
+    if (carriesDynamite) {
+      _sticks = min(mostSticks, _sticks + 1);
+    }
+  }
+
+  /// Takes the sticks a player has left from its owner's report.
+  void syncSticks(int sticks) {
+    if (carriesDynamite) {
+      _sticks = sticks.clamp(0, mostSticks);
+    }
+  }
+
+  /// Throws a lit stick of dynamite from [hand] to come down at [target]
+  /// on the ground. A remote figure throws one when its owner reports it.
+  void throwDynamite(Vector2 hand, Vector2 target) {
+    _sticks = max(0, _sticks - 1);
+    final drop = size.y - _handHeight;
+    _addToArena(Dynamite(
+        from: Vector2(hand.x, hand.y + drop), height: drop, to: target));
+    onThrow?.call(hand, target);
+  }
+
+  /// Throws a stick at each press of the key, when the hands are free.
+  void _watchThrowKey() {
+    if (isRemote || !currentStates.contains(ObjectState.dynamite)) {
+      _throwHeld = false;
+      return;
+    }
+    if (_throwHeld || eliminated || animation.isBlocked) {
+      return;
+    }
+
+    _throwHeld = true;
+    if (_sticks == 0) {
+      sayPhrase('No dynamite!');
+      return;
+    }
+    throwDynamite(_pointAhead(_handReach, _handHeight), _throwTarget());
+  }
+
+  /// Where a stick thrown now comes down, inside the arena.
+  Vector2 _throwTarget() => throwTarget(_pointAhead(0, size.y), facing,
+      states: currentStates, arena: (parent! as PositionComponent).size);
+
+  /// Where a stick thrown by a fighter standing with its feet at [feet]
+  /// and facing [facing] (1 right, -1 left) comes down: [throwReach] ahead,
+  /// and further up or down the ground while it walks up or down, as
+  /// [states] say, inside an [arena] of that size.
+  static Vector2 throwTarget(Vector2 feet, double facing,
+      {required Set<ObjectState> states, required Vector2 arena}) {
+    var aside = 0.0;
+    if (states.contains(ObjectState.up)) aside -= _throwAside;
+    if (states.contains(ObjectState.down)) aside += _throwAside;
+    return Vector2(
+      (feet.x + facing * throwReach).clamp(_throwEdge, arena.x - _throwEdge),
+      (feet.y + aside).clamp(standingSize.y, arena.y),
+    );
   }
 
   @override
