@@ -46,6 +46,27 @@ jobs:
           --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=BUILD_COMMIT=${GITHUB_SHA::7}
 
+      # Flutter's service worker fetches a file it has no copy of yet with a
+      # plain fetch, which the browser may answer from its own cache: the
+      # host lets it keep files for a day. So after a deploy that changed a
+      # picture, a player who loaded the old one that day got it again, and
+      # the worker kept it as the new one for good: the horse's new sheet
+      # came as the old still horse, and every arena with a horse in it
+      # stayed black. The worker asks the host instead, which answers "not
+      # modified" when the browser's copy is current. Its manifest has
+      # another name, so each worker that kept such a file starts once from
+      # an empty cache. Fails when Flutter's worker no longer matches.
+      - name: Keep the service worker off stale files
+        run: |
+          worker=build/web/flutter_service_worker.js
+          perl -pi -e "s/return response \|\| fetch\(event\.request\)\.then/return response || fetch(event.request, {cache: 'no-cache'}).then/" "$worker"
+          perl -pi -e "s/const MANIFEST = 'flutter-app-manifest';/const MANIFEST = 'flutter-app-manifest-2';/" "$worker"
+          if ! grep -q "fetch(event.request, {cache: 'no-cache'})" "$worker" ||
+            ! grep -q "const MANIFEST = 'flutter-app-manifest-2';" "$worker"; then
+            echo "::error::$worker changed: update this step to match it."
+            exit 1
+          fi
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -73,8 +94,14 @@ jobs:
         run: |
           echo "Finding all files in build directory..."
           find build/web -type f > files.txt
+          put="curl --ssl-reqd --insecure --pinnedpubkey '$FTP_PUBKEY_PIN' --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
           echo "Uploading files in parallel..."
-          cat files.txt | parallel -j4 "curl --ssl-reqd --insecure --pinnedpubkey '$FTP_PUBKEY_PIN' --ftp-create-dirs --ftp-pasv -T {} --user '$FTP_USER:$FTP_PASSWORD' 'ftp://$FTP_HOST/$FTP_PATH/{= s#build/web/## =}'"
+          grep -v '/flutter_service_worker\.js$' files.txt | parallel -j4 "$put"
+          # The new service worker goes up last: a browser that finds it
+          # drops the files that changed and fetches them again, and they
+          # must be up by then, or it keeps the old ones.
+          echo "Uploading the service worker..."
+          grep '/flutter_service_worker\.js$' files.txt | parallel -j1 "$put"
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}

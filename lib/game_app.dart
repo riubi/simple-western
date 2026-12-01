@@ -91,7 +91,6 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     // The other players play on while this one reads the pause menu.
     _menu
       ..pauseStopsEngine = false
-      ..inOnlineGame = true
       ..waitingForHost = !session.isHost
       ..rematch = session.isHost
           ? _rematchOnline
@@ -287,7 +286,6 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
     _onlineSetup = null;
     _menu
       ..pauseStopsEngine = true
-      ..inOnlineGame = false
       ..waitingForHost = false
       ..rematch = null;
   }

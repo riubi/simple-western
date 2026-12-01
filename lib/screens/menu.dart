@@ -64,10 +64,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   /// the host's next round comes.
   bool waitingForHost = false;
 
-  /// An online game's menus don't offer the offline games, which would
-  /// quietly drop the session.
-  bool inOnlineGame = false;
-
   String _gameOverTitle = 'Game Over';
   Color? _gameOverColor;
   String? _gameOverSubtitle;
@@ -291,8 +287,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         buttons: {
           'RESUME': togglePause,
           if (rematch != null) 'REMATCH': _rematch,
-          // An offline game would quietly drop the online session.
-          if (!inOnlineGame) 'PLAY': () => _openOverlay(_play),
           'CONTROLS': () => _openOverlay(_guide),
           'TO LOBBY': openLobby,
         },
@@ -308,7 +302,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         ],
         buttons: {
           if (rematch != null) 'REMATCH': _rematch,
-          if (!inOnlineGame) 'PLAY': () => _openOverlay(_play),
           'TO LOBBY': openLobby,
         },
       );
