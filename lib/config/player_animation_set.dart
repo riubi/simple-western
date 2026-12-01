@@ -6,9 +6,6 @@ import 'package:simple_western/config/weapon.dart';
 /// tool/sprites/generate.py, once in each team's colours.
 enum Fighter { drifter, outlaw, sheriff, bandit, ranger }
 
-/// Who a fighter's sheets show: the character, in its team's colours.
-typedef _Look = ({Fighter fighter, Team team});
-
 /// One of a fighter's animations: its sheet, the gun's sheet drawn over it
 /// frame for frame, unless the gun is gone, and the frames' timing.
 typedef AnimationSheets = ({
@@ -60,14 +57,14 @@ class PlayerAnimationSet {
   /// it as it dies.
   factory PlayerAnimationSet.of(Fighter fighter,
       {required Team team, Weapon weapon = Weapon.revolver}) {
-    final look = (fighter: fighter, team: team);
+    final look = 'fighters/${fighter.name}-${team.colorName}';
     return PlayerAnimationSet(
       weapon: weapon,
       team: team,
       standing: _sheets(look, weapon, 'idle', idleTimes, loop: true),
       going: _sheets(look, weapon, 'run', runTimes, loop: true),
       death: (
-        fighter: _fighterSheet(look, 'death'),
+        fighter: '$look-death.png',
         gun: null,
         data: _data(deathTimes),
       ),
@@ -80,19 +77,16 @@ class PlayerAnimationSet {
   /// Every animation's sheets and frames.
   List<AnimationSheets> get all => [standing, going, death, shooting, reload];
 
-  /// The sheets of an [animation], the fighter's in its [pose] of it if it
-  /// has one for the gun.
+  /// The sheets of an [animation]: the fighter's, whose sheets' names
+  /// start with [look], in its [pose] of it if it has one for the gun.
   static AnimationSheets _sheets(
-          _Look look, Weapon weapon, String animation, List<double> stepTimes,
+          String look, Weapon weapon, String animation, List<double> stepTimes,
           {bool loop = false, String? pose}) =>
       (
-        fighter: _fighterSheet(look, pose ?? animation),
+        fighter: '$look-${pose ?? animation}.png',
         gun: weapon.sheet(animation),
         data: _data(stepTimes, loop: loop),
       );
-
-  static String _fighterSheet(_Look look, String animation) =>
-      'fighters/${look.fighter.name}-${look.team.colorName}-$animation.png';
 
   static SpriteAnimationData _data(List<double> stepTimes,
           {bool loop = false}) =>

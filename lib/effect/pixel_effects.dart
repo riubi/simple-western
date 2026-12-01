@@ -3,9 +3,11 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:flame/particles.dart';
+import 'package:simple_western/behavioral/between.dart';
 
 /// Short effects made of square pixels, so they need no sprites and match
-/// the pixel art: muzzle flashes, gun smoke, dust, hits and spent casings.
+/// the pixel art: muzzle flashes, gun smoke, dust, hits, spent casings,
+/// blasts and blown sand.
 ///
 /// Each factory returns a component to add to the arena at `at`. Its
 /// `priority` places it in the arena's depth order, like the players.
@@ -18,6 +20,20 @@ abstract final class PixelEffects {
   static const _dust = Color(0xFFF6D48C);
   static const _darkDust = Color(0xFFC28E32);
   static const _blood = Color(0xFF9E2B25);
+  static const _fire = [
+    Color(0xFFFFE07A),
+    Color(0xFFFFA634),
+    Color(0xFFE5532A),
+    Color(0xFFB12A1E),
+  ];
+  static const _soot = Color(0xFF3A2E26);
+  static const _ash = Color(0xFF6E625A);
+  static const _heat = Color(0xFFFFE9B0);
+  static const _sand = Color(0xFFFBE3AE);
+
+  /// Ground seen from above at a slant: what flies out across it covers
+  /// less height than width.
+  static const _groundSlant = .6;
 
   /// A flash and a puff of smoke at the muzzle of a gun pointing in
   /// [direction] (1 right, -1 left). A [heavy] load, such as a shotgun's,
@@ -30,15 +46,17 @@ abstract final class PixelEffects {
       for (var i = 0; i < 3 * load; i++)
         _pixel(
           _flashSparks[i % _flashSparks.length],
-          lifespan: _between(.06, .12),
-          speed: Vector2(direction * _between(60, 140), _between(-35, 35)),
+          lifespan: _random.between(.06, .12),
+          speed: Vector2(
+              direction * _random.between(60, 140), _random.between(-35, 35)),
         ),
       for (var i = 0; i < 5 * load; i++)
         _pixel(
           _smoke,
           size: i.isEven ? 3 : 2,
-          lifespan: _between(.4, .7),
-          speed: Vector2(direction * _between(10, 35), _between(-14, -4)),
+          lifespan: _random.between(.4, .7),
+          speed: Vector2(
+              direction * _random.between(10, 35), _random.between(-14, -4)),
           acceleration: Vector2(-direction * 25, -6),
         ),
     ]);
@@ -52,9 +70,9 @@ abstract final class PixelEffects {
           _pixel(
             i.isEven ? _dust : _darkDust,
             size: 2,
-            lifespan: _between(.25, .45),
-            position: Vector2(_between(-spread, spread), 0),
-            speed: Vector2(_between(-14, 14), _between(-16, -5)),
+            lifespan: _random.between(.25, .45),
+            position: Vector2(_random.between(-spread, spread), 0),
+            speed: Vector2(_random.between(-14, 14), _random.between(-16, -5)),
             acceleration: Vector2(0, 22),
           ),
       ]);
@@ -68,8 +86,9 @@ abstract final class PixelEffects {
           _pixel(
             i < 4 ? color ?? _darkDust : _dust,
             size: i.isEven ? 2 : 1,
-            lifespan: _between(.2, .38),
-            speed: Vector2(-direction * _between(15, 60), _between(-50, 10)),
+            lifespan: _random.between(.2, .38),
+            speed: Vector2(
+                -direction * _random.between(15, 60), _random.between(-50, 10)),
             acceleration: Vector2(0, 160),
           ),
       ]);
@@ -83,19 +102,84 @@ abstract final class PixelEffects {
           _pixel(
             i % 3 == 0 ? _shaded(color) : color,
             size: i.isEven ? 3 : 2,
-            lifespan: _between(.35, .6),
-            position: Vector2(_between(-width / 2, width / 2), _between(-6, 6)),
-            speed: Vector2(_between(-70, 70), _between(-110, -30)),
+            lifespan: _random.between(.35, .6),
+            position: Vector2(
+                _random.between(-width / 2, width / 2), _random.between(-6, 6)),
+            speed:
+                Vector2(_random.between(-70, 70), _random.between(-110, -30)),
             acceleration: Vector2(0, 260),
           ),
         for (var i = 0; i < 8; i++)
           _pixel(
             i.isEven ? _dust : _smoke,
             size: 3,
-            lifespan: _between(.4, .7),
-            position: Vector2(_between(-width / 2, width / 2), _between(0, 8)),
-            speed: Vector2(_between(-25, 25), _between(-20, -6)),
+            lifespan: _random.between(.4, .7),
+            position: Vector2(
+                _random.between(-width / 2, width / 2), _random.between(0, 8)),
+            speed: Vector2(_random.between(-25, 25), _random.between(-20, -6)),
             acceleration: Vector2(0, 10),
+          ),
+      ]);
+
+  /// A powder blast around [at]: a white-hot flash over a fireball, the
+  /// ground lit up and a ring of heat running out across it as far as the
+  /// blast reaches, [radius], fire flung every way, embers falling back and
+  /// dark smoke rolling up after.
+  static Component explosion(Vector2 at,
+          {required double radius, required int priority}) =>
+      _burst(at, priority, [
+        _glow(radius, lifespan: .3),
+        for (var i = 0; i < 16; i++)
+          _pixel(
+            i.isEven ? _soot : _ash,
+            size: i.isEven ? 8 : 6,
+            grow: 1.8,
+            lifespan: _random.between(1, 1.6),
+            position: _scatter(radius / 3),
+            speed: _outwards(_random.between(5, 25)) +
+                Vector2(0, _random.between(-36, -14)),
+            acceleration: Vector2(0, -8),
+          ),
+        _ring(radius, lifespan: .25),
+        for (var i = 0; i < 9; i++)
+          _pixel(
+            _fire[i % 3],
+            size: _random.between(8, 12),
+            grow: 1.6,
+            lifespan: _random.between(.18, .32),
+            position: _scatter(8),
+            speed: _outwards(_random.between(20, 55)) + Vector2(0, -20),
+          ),
+        _pixel(_flashCore, size: 18, lifespan: .07, fade: false),
+        for (var i = 0; i < 24; i++)
+          _pixel(
+            _fire[i % _fire.length],
+            size: i.isEven ? 4 : 3,
+            lifespan: _random.between(.25, .5),
+            speed: _outwards(_random.between(50, 130)),
+            acceleration: Vector2(0, -40),
+          ),
+        for (var i = 0; i < 14; i++)
+          _pixel(
+            _fire[i % 2],
+            size: i.isEven ? 2 : 1,
+            lifespan: _random.between(.45, .8),
+            speed: _outwards(_random.between(100, 200)) + Vector2(0, -70),
+            acceleration: Vector2(0, 280),
+          ),
+      ]);
+
+  /// A few streaks of sand blown right past [at], as by the gust that rolls
+  /// a tumbleweed.
+  static Component gust(Vector2 at, {required int priority}) =>
+      _burst(at, priority, [
+        for (var i = 0; i < 3; i++)
+          AcceleratedParticle(
+            lifespan: _random.between(.3, .55),
+            position:
+                Vector2(_random.between(-20, 20), _random.between(-14, 2)),
+            speed: Vector2(_random.between(150, 230), _random.between(-4, 4)),
+            child: _streak(_random.between(4, 10)),
           ),
       ]);
 
@@ -113,7 +197,7 @@ abstract final class PixelEffects {
           color,
           size: 2,
           lifespan: .45,
-          speed: Vector2(-facing * _between(10, 25), -40),
+          speed: Vector2(-facing * _random.between(10, 25), -40),
           acceleration: Vector2(0, 320),
         ),
       ]);
@@ -129,11 +213,13 @@ abstract final class PixelEffects {
         ),
       );
 
-  /// One square pixel that moves and fades out over its [lifespan].
+  /// One square pixel that moves and fades out over its [lifespan],
+  /// growing to [grow] times its [size] as it goes.
   static Particle _pixel(
     Color color, {
     required double lifespan,
     double size = 1,
+    double grow = 1,
     bool fade = true,
     Vector2? position,
     Vector2? speed,
@@ -154,16 +240,84 @@ abstract final class PixelEffects {
           if (fade) {
             paint.color = color.withValues(alpha: 1 - particle.progress);
           }
-          canvas.drawRect(rect, paint);
+          if (grow == 1) {
+            canvas.drawRect(rect, paint);
+          } else {
+            final side = size * (1 + (grow - 1) * particle.progress);
+            canvas.drawRect(
+                Rect.fromCenter(center: Offset.zero, width: side, height: side),
+                paint);
+          }
         },
       ),
     );
   }
 
+  /// The ground around a blast lit up by it for a moment, out to most of
+  /// [radius].
+  static Particle _glow(double radius, {required double lifespan}) {
+    final paint = Paint()..isAntiAlias = false;
+    final area = Rect.fromCenter(
+        center: Offset.zero,
+        width: radius * 1.4,
+        height: radius * 1.4 * _groundSlant);
+    return ComputedParticle(
+      lifespan: lifespan,
+      renderer: (canvas, particle) {
+        paint.color = _fire[1].withValues(alpha: .4 * (1 - particle.progress));
+        canvas.drawOval(area, paint);
+      },
+    );
+  }
+
+  /// A ring flat on the ground growing out to [radius] and fading as it
+  /// goes, its edge in whole pixels.
+  static Particle _ring(double radius, {required double lifespan}) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..isAntiAlias = false;
+    return ComputedParticle(
+      lifespan: lifespan,
+      renderer: (canvas, particle) {
+        final progress = particle.progress;
+        final reach = radius * (1 - (1 - progress) * (1 - progress));
+        paint.color = _heat.withValues(alpha: .8 * (1 - progress));
+        canvas.drawOval(
+          Rect.fromCenter(
+              center: Offset.zero,
+              width: reach * 2,
+              height: reach * 2 * _groundSlant),
+          paint,
+        );
+      },
+    );
+  }
+
+  /// A thin line of sand [length] long, fading in and out.
+  static Particle _streak(double length) {
+    final paint = Paint()..isAntiAlias = false;
+    final rect = Rect.fromLTWH(-length / 2, 0, length, 1);
+    return ComputedParticle(
+      renderer: (canvas, particle) {
+        final progress = particle.progress;
+        paint.color = _sand.withValues(alpha: .6 * sin(progress * pi));
+        canvas.drawRect(rect, paint);
+      },
+    );
+  }
+
+  /// [speed] in a direction picked at random across the ground.
+  static Vector2 _outwards(double speed) {
+    final angle = _random.nextDouble() * 2 * pi;
+    return Vector2(cos(angle), sin(angle) * _groundSlant) * speed;
+  }
+
+  /// A point at random up to [reach] from the middle, across the ground.
+  static Vector2 _scatter(double reach) =>
+      _outwards(_random.nextDouble() * reach);
+
   /// [color] in shadow, for the far sides of pieces.
   static Color _shaded(Color color) =>
       Color.lerp(color, const Color(0xFF000000), .4)!;
-
-  static double _between(double from, double to) =>
-      from + _random.nextDouble() * (to - from);
 }

@@ -43,6 +43,14 @@ PALETTE = {
     'g': (0x79, 0x9A, 0x28, 255),
     'Y': (0x95, 0xA9, 0x38, 255),
     'p': (0xD2, 0xD6, 0x8C, 255),
+    # A powder barrel's red paint, lit from the left, and the bone-pale
+    # cross that warns it blows up.
+    'F': (0xD8, 0x55, 0x3E, 255),
+    'E': (0xB8, 0x2E, 0x24, 255),
+    'e': (0x7E, 0x1C, 0x16, 255),
+    # Soot a blast leaves on the ground, thicker in the middle.
+    's': (0x24, 0x18, 0x0E, 90),
+    'S': (0x1A, 0x10, 0x08, 150),
     # Water in a trough, the sky on it.
     '~': (0x9F, 0xC4, 0xC8, 255),
     'v': (0x6B, 0x96, 0xA3, 255),
@@ -64,6 +72,22 @@ PROPS = {
         "HWLLLLLDDH",
         ".HHHHHHHH.",
         ".HWLLLDDH.",
+        "._________",
+    ],
+    # The barrel full of powder: painted red, with a cross that warns it
+    # blows up.
+    'powder-barrel': [
+        "..HHHHHH..",
+        ".HWWWLLDH.",
+        ".HHHHHHHH.",
+        "HFEEEEEeeH",
+        "HFEEEEEeeH",
+        "HHHHHHHHHH",
+        "HFEBEBEeeH",
+        "HFEEBEEeeH",
+        "HFEBEBEeeH",
+        ".HHHHHHHH.",
+        ".HFEEEeeH.",
         "._________",
     ],
     # Two crates, a small one on a big one, with braces across their faces.
@@ -155,6 +179,21 @@ DAMAGED = {
         ".HWLLLDDH.",
         "._________",
     ],
+    # The same, with bare wood round the holes in the paint.
+    'powder-barrel-hit': [
+        "..HHH.....",
+        ".HWWWH.DH.",
+        ".HHHHHHHH.",
+        "HFEEoWEeeH",
+        "HFEEEEEeeH",
+        "HHHHHHH.HH",
+        "HFEBEBEeeH",
+        "HFEEBEoWeH",
+        "HFEBEBEeeH",
+        ".HHHHHHHH.",
+        ".HFEEEeeH.",
+        "._________",
+    ],
     # The small crate smashed down to its bottom boards, holes in the big
     # one.
     'crates-hit': [
@@ -187,6 +226,15 @@ WRECKS = {
         "HWD.HHHHHHH.WLLD",
         ".__._______.____",
     ],
+    # Charred staves flung around the powder barrel's burnt bottom.
+    'powder-barrel-wreck': [
+        ".....HHHH.......",
+        "..Fe.HooeH...E..",
+        ".FEeDHHHHH..Feo.",
+        "....HoEoeoH.....",
+        "HEe.HHHHHHH.FEeH",
+        ".__._______.____",
+    ],
     # The big crate's bottom boards and loose planks.
     'crates-wreck': [
         "......H.......H.",
@@ -209,6 +257,18 @@ WRECKS = {
 
 # Flat things on the ground: no shadow and nobody bumps into them.
 DECALS = {
+    # Where a powder barrel blew up: soot splashed out from the middle.
+    'scorch': [
+        ".......s...s..ss..s.....",
+        "...s..ssSSsSSSSs.s...s..",
+        ".s..sSSSSSSSSSSSSSs.s...",
+        "..sSSSSSSSSSSSSSSSSSss..",
+        "ssSSSSSSSSSSSSSSSSSSSSs.",
+        ".sSSSSSSSSSSSSSSSSSSSss.",
+        "..ssSSSSSSSSSSSSSSSSs.s.",
+        ".s..sSSSSSsSSSSSSs.s....",
+        "......s.s..s..s.........",
+    ],
     'stones': [
         "..R.......",
         ".Rr....R..",

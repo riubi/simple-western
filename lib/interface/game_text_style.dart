@@ -3,7 +3,7 @@ import 'package:flutter/painting.dart';
 /// Text style shared by the menus and the in-game labels.
 class GameTextStyle {
   static const fontFamily = 'RaleWay';
-  static const _titleColor = Color.fromRGBO(218, 77, 54, 0.9);
+  static const titleColor = Color.fromRGBO(218, 77, 54, 0.9);
   static const _textColor = Color(0xFFFFFFFF);
   static const _shadows = [
     Shadow(offset: Offset(1, 1), blurRadius: 2, color: Color(0xFF000000)),
@@ -15,8 +15,9 @@ class GameTextStyle {
     double? height = 1.6,
     double? letterSpacing = 5,
     String? fontFamily = GameTextStyle.fontFamily,
+    Color? color,
   }) {
-    final color = isTitle ? _titleColor : _textColor;
+    color ??= isTitle ? titleColor : _textColor;
 
     return TextStyle(
       fontFamily: fontFamily,

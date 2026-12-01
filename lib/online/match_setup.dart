@@ -1,4 +1,5 @@
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
 
 /// Who a fighter in a match is and who drives it. The host of an online
@@ -10,7 +11,7 @@ class RosterEntry {
   final Fighter fighter;
   final Weapon weapon;
 
-  /// 0 is the left team, 1 the right one.
+  /// 0 is the left team, 1 the right one: the number the messages carry.
   final int team;
 
   /// [MatchSetup.hostDriver], [MatchSetup.botDriver], or a guest's peer id
@@ -24,6 +25,9 @@ class RosterEntry {
     required this.driver,
     this.weapon = Weapon.revolver,
   });
+
+  /// The team [team] numbers.
+  Team get side => Team.of(team);
 
   RosterEntry copyWith(
           {Fighter? fighter, Weapon? weapon, int? team, String? driver}) =>
@@ -75,6 +79,10 @@ class MatchSetup {
 
   const MatchSetup(
       {required this.seed, required this.roster, this.survival = false});
+
+  /// The team [entry] fights in: a survival puts everyone in the left one,
+  /// against the bandits.
+  Team teamOf(RosterEntry entry) => survival ? Team.left : entry.side;
 
   int fightersIn(int team) =>
       roster.where((entry) => entry.team == team).length;

@@ -20,6 +20,9 @@ Pick one or two players in the lobby with `< 1 PLAYER >`.
   One player hosts and sends the shown code to the other (any messenger works); the guest pastes it, sends the
   answer code back, and the host pastes that. The duel starts as soon as the browsers connect.
 
+Red **powder barrels**, marked with a cross, blow up when shot: everyone near is hurt, the cover around takes a
+beating and the barrels nearby go up too. Plain wooden barrels only break.
+
 ---
 
 ## 🕹 **Controls**

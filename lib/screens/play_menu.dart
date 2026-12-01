@@ -19,6 +19,7 @@ class PlayMenu extends StatefulWidget {
 
   final bool isTouchDevice;
   final GameAudio audio;
+
   final void Function(MatchSetup setup) onStart;
   final VoidCallback onBack;
 

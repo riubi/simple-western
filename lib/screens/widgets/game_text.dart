@@ -8,12 +8,16 @@ class GameText extends StatelessWidget {
   final String? fontFamily;
   final TextAlign? align;
 
+  /// In place of the title's or the text's own colour.
+  final Color? color;
+
   const GameText(
     this.text, {
     this.isTitle = false,
     this.fontSize,
     this.fontFamily = GameTextStyle.fontFamily,
     this.align,
+    this.color,
     super.key,
   });
 
@@ -25,6 +29,7 @@ class GameText extends StatelessWidget {
           isTitle: isTitle,
           fontSize: fontSize,
           fontFamily: fontFamily,
+          color: color,
         ),
       );
 }

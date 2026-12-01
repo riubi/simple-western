@@ -47,16 +47,44 @@ class _SkipOnInputState extends State<SkipOnInput> {
       );
 }
 
-/// The "press any key" hint, worded for the input the device has.
-class ContinuePrompt extends StatelessWidget {
+/// The "press any key" hint, worded for the input the device has. It
+/// pulses, as on an arcade cabinet.
+class ContinuePrompt extends StatefulWidget {
+  static const _pulse = Duration(milliseconds: 900);
+  static const _faintest = .35;
+
   final bool isTouchDevice;
 
   const ContinuePrompt({required this.isTouchDevice, super.key});
 
   @override
-  Widget build(BuildContext context) => GameText(
-        isTouchDevice ? '<Tap to continue>' : '<Press any key to continue>',
-        isTitle: true,
-        fontSize: 32,
+  State<ContinuePrompt> createState() => _ContinuePromptState();
+}
+
+class _ContinuePromptState extends State<ContinuePrompt>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse =
+      AnimationController(vsync: this, duration: ContinuePrompt._pulse)
+        ..repeat(reverse: true);
+  late final Animation<double> _opacity =
+      Tween(begin: 1.0, end: ContinuePrompt._faintest)
+          .animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _opacity,
+        child: GameText(
+          widget.isTouchDevice
+              ? '<Tap to continue>'
+              : '<Press any key to continue>',
+          isTitle: true,
+          fontSize: 32,
+        ),
       );
 }

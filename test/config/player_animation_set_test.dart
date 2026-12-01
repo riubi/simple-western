@@ -99,6 +99,13 @@ void main() {
     expect(Team.of(1), Team.right);
   });
 
+  test('each team fights the other and goes by its colour', () {
+    expect(Team.left.opponent, Team.right);
+    expect(Team.right.opponent, Team.left);
+    expect(Team.left.title, 'BLUE TEAM');
+    expect(Team.right.title, 'RED TEAM');
+  });
+
   for (final (fighter, team) in [
     for (final fighter in Fighter.values)
       for (final team in Team.values) (fighter, team)

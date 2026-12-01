@@ -39,6 +39,15 @@ enum CommonObjectAsset {
     chipColor: Color(0xFFB06E22),
     maxHp: 3,
   ),
+  powderBarrel(
+    asset: 'objects/powder-barrel.png',
+    hitbox: (18, 24),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFB82E24),
+    maxHp: 2,
+    explodes: true,
+  ),
   crates(
     asset: 'objects/crates.png',
     hitbox: (26, 27),
@@ -120,6 +129,7 @@ enum CommonObjectAsset {
     required this.isCover,
     required this.chipColor,
     this.maxHp,
+    this.explodes = false,
   });
 
   final String asset;
@@ -142,6 +152,10 @@ enum CommonObjectAsset {
   /// How many bullets break the prop, or null when they can't. Wood and
   /// cactus break; trees and stone stand whatever hits them.
   final int? maxHp;
+
+  /// Whether the prop is full of powder and blows up as it breaks, hurting
+  /// whoever stands near.
+  final bool explodes;
 
   bool get isBreakable => maxHp != null;
 

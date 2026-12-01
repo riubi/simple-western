@@ -11,13 +11,14 @@ import 'package:simple_western/game_app.dart';
 import 'package:simple_western/online/invite_link.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/online_session.dart';
+import 'package:simple_western/screens/credits_screen.dart';
 import 'package:simple_western/screens/guide_screen.dart';
 import 'package:simple_western/screens/online_menu.dart';
 import 'package:simple_western/screens/play_menu.dart';
 import 'package:simple_western/screens/splash_screen.dart';
 import 'package:simple_western/screens/widgets/game_menu.dart';
 import 'package:simple_western/screens/widgets/game_text.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:simple_western/screens/widgets/menu_backdrop.dart';
 
 /// Shows the Flutter overlays (intro, lobby, play setup, pause, game over,
 /// options, credits, guide and the online lobby) and pauses the game while
@@ -35,27 +36,13 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
 
   static const _logoAsset = 'assets/images/ui/logo.png';
 
-  /// Riders at sundown, at the size it is drawn.
-  static const _creditsImage = AssetImage('assets/images/ui/credits.gif');
-  static const _creditsSize = Size(700, 121);
-  static const double _creditsFrameWidth = 2.0;
-  static const double _creditsGap = 24.0;
-  static const double _contactFontSize = 18.0;
+  /// How dark the intro goes over the scenery, so its prompt reads.
+  static const _introDim = Color(0x80000000);
 
   /// The build's label in the lobby's corner: small and dim.
   static const double _buildLabelSize = 11.0;
   static const double _buildLabelGap = 8.0;
   static const double _buildLabelOpacity = .6;
-
-  static const _authorLinks = [
-    ('LinkedIn', 'https://www.linkedin.com/in/ruslan-papina/'),
-    ('Github', 'https://github.com/riubi/simple-western'),
-  ];
-
-  static const _assetLinks = [
-    ('@dara90', 'https://www.fiverr.com/dara90'),
-    ('@surajrenuka', 'https://www.fiverr.com/surajrenuka'),
-  ];
 
   final GameAudio _audio;
   final bool _isTouchDevice;
@@ -81,6 +68,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   bool inOnlineGame = false;
 
   String _gameOverTitle = 'Game Over';
+  Color? _gameOverColor;
   String? _gameOverSubtitle;
 
   Menu({
@@ -157,9 +145,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     game.resumeEngine();
   }
 
-  void openEndGameMenu({String title = 'Game Over', String? subtitle}) {
+  /// Shows how the game went: [title] in [titleColor], if given.
+  void openEndGameMenu(
+      {String title = 'Game Over', Color? titleColor, String? subtitle}) {
     _canPause = false;
     _gameOverTitle = title;
+    _gameOverColor = titleColor;
     _gameOverSubtitle = subtitle;
     _openOverlay(_gameOver);
   }
@@ -208,7 +199,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     // them without it for a while: it loads with the lobby instead.
     final context = game.buildContext;
     if (context != null) {
-      unawaited(precacheImage(_creditsImage, context));
+      unawaited(precacheImage(CreditsScreen.picture, context));
     }
 
     // A page opened by an invite link goes straight to the online lobby.
@@ -234,12 +225,21 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     (game as GameApp).focusNode.requestFocus();
   }
 
-  Widget _buildIntro(BuildContext context, Game game) => SplashScreen(
-        onDismiss: _onIntroDismissed,
-        isTouchDevice: _isTouchDevice,
-      );
+  /// [menu] over the lobby's scenery, unless a match is under it.
+  Widget _onScenery(Widget menu) =>
+      (game as GameApp).hasMatch ? menu : MenuBackdrop(child: menu);
 
-  Widget _buildLobby(BuildContext context, Game game) => Stack(
+  Widget _buildIntro(BuildContext context, Game game) => _onScenery(Stack(
+        children: [
+          const Positioned.fill(child: ColoredBox(color: _introDim)),
+          SplashScreen(
+            onDismiss: _onIntroDismissed,
+            isTouchDevice: _isTouchDevice,
+          ),
+        ],
+      ));
+
+  Widget _buildLobby(BuildContext context, Game game) => _onScenery(Stack(
         children: [
           GameMenu(
             header: Image.asset(_logoAsset, width: 600),
@@ -268,14 +268,14 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
             ),
           ),
         ],
-      );
+      ));
 
-  Widget _buildPlay(BuildContext context, Game game) => PlayMenu(
+  Widget _buildPlay(BuildContext context, Game game) => _onScenery(PlayMenu(
         isTouchDevice: _isTouchDevice,
         audio: _audio,
         onStart: _startCustom,
         onBack: () => _openOverlay(_lobby),
-      );
+      ));
 
   Widget _buildPause(BuildContext context, Game game) => GameMenu(
         title: 'PAUSED',
@@ -284,13 +284,14 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
           'RESUME': togglePause,
           // An offline game would quietly drop the online session.
           if (!inOnlineGame) 'PLAY': () => _openOverlay(_play),
-          'Control Guide': () => _openOverlay(_guide),
+          'CONTROLS': () => _openOverlay(_guide),
           'TO LOBBY': openLobby,
         },
       );
 
   Widget _buildGameOver(BuildContext context, Game game) => GameMenu(
         title: _gameOverTitle,
+        titleColor: _gameOverColor,
         audio: _audio,
         content: [
           if (_gameOverSubtitle != null)
@@ -305,7 +306,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         },
       );
 
-  Widget _buildOptions(BuildContext context, Game game) => GameMenu(
+  Widget _buildOptions(BuildContext context, Game game) => _onScenery(GameMenu(
         title: 'OPTIONS',
         audio: _audio,
         buttons: {
@@ -319,73 +320,24 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
           },
           'BACK': () => _openOverlay(_lobby),
         },
-      );
+      ));
 
-  Widget _buildCredits(BuildContext context, Game game) => GameMenu(
-        title: 'CREDITS',
+  Widget _buildCredits(BuildContext context, Game game) =>
+      _onScenery(CreditsScreen(
         audio: _audio,
-        header: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: _creditsGap),
-              decoration: BoxDecoration(
-                border: Border.all(
-                    color: GameMenu.frameColor, width: _creditsFrameWidth),
-              ),
-              // Sized ahead, so the lines under it stay put while it loads.
-              child: Image(
-                image: _creditsImage,
-                width: _creditsSize.width,
-                height: _creditsSize.height,
-                fit: BoxFit.cover,
-              ),
-            ),
-            _contactText('Created by: Papina Ruslan'),
-            _linkLine('Contacts: ', _authorLinks),
-            _linkLine('Assets created by: ', _assetLinks),
-          ],
-        ),
-        buttons: {'BACK': () => _openOverlay(_lobby)},
-      );
+        onBack: () => _openOverlay(_lobby),
+      ));
 
   Widget _buildGuide(BuildContext context, Game game) => GuideScreen(
         onDismiss: _closeOverlay,
         isTouchDevice: _isTouchDevice,
       );
 
-  Widget _buildOnline(BuildContext context, Game game) => OnlineMenu(
+  Widget _buildOnline(BuildContext context, Game game) => _onScenery(OnlineMenu(
         isTouchDevice: _isTouchDevice,
         onStart: _startOnline,
         onBack: () => _openOverlay(_lobby),
-      );
-
-  Widget _contactText(String text) =>
-      GameText(text, fontSize: _contactFontSize, fontFamily: null);
-
-  Widget _linkLine(String title, List<(String, String)> links) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _contactText(title),
-          for (final (index, (label, url)) in links.indexed) ...[
-            if (index > 0) _contactText(', '),
-            TapText(
-              label,
-              isTitle: true,
-              fontSize: _contactFontSize,
-              fontFamily: null,
-              onTap: () => unawaited(_openUrl(url)),
-            ),
-          ],
-        ],
-      );
-
-  static Future<void> _openUrl(String link) async {
-    final url = Uri.parse(link);
-    if (!await launchUrl(url)) {
-      debugPrint('Could not launch $url');
-    }
-  }
+      ));
 }
 
 /// Pauses the game at its next update, if [_stillWanted] then, and goes.
