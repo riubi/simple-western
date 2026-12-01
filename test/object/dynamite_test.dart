@@ -1,6 +1,7 @@
 // The game is set going here the way a game widget would set it going.
 // ignore_for_file: invalid_use_of_internal_member
 
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
@@ -8,6 +9,7 @@ import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/object_state.dart';
+import 'package:simple_western/config/bot_skill.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/config/team.dart';
@@ -54,6 +56,44 @@ void main() {
       expect(up.y, lessThan(feet.y));
       expect(down.y, greaterThan(feet.y));
       expect(up.x, down.x);
+    });
+
+    test('lies at the feet of the nearest enemy ahead', () {
+      final target = Player.throwTarget(feet, 1,
+          states: {},
+          arena: arena,
+          // Further, nearer, behind.
+          enemies: [Vector2(620, 210), Vector2(560, 190), Vector2(330, 200)]);
+      expect(target + Vector2(Dynamite.skip, 0), Vector2(560, 190));
+
+      final left = Player.throwTarget(feet, -1,
+          states: {ObjectState.down},
+          arena: arena,
+          enemies: [Vector2(250, 240)]);
+      expect(left - Vector2(Dynamite.skip, 0), Vector2(250, 240));
+    });
+
+    test('leaves out an enemy behind, off its line, too far or too near', () {
+      final target = Player.throwTarget(feet, 1,
+          states: {},
+          arena: arena,
+          enemies: [
+            Vector2(350, 200),
+            Vector2(500, 200 + 61),
+            Vector2(400 + Player.aimReach + 1, 200),
+            Vector2(440, 200),
+          ]);
+      expect(target, Vector2(400 + Player.throwReach, 200));
+    });
+
+    test('never lies within blast reach of the thrower', () {
+      final thrower = Rect.fromLTWH(feet.x - 10.5, feet.y - 27, 21, 27);
+      for (var ahead = 1.0; ahead <= Player.aimReach; ahead++) {
+        final target = Player.throwTarget(feet, 1,
+            states: {}, arena: arena, enemies: [Vector2(400 + ahead, 200)]);
+        final lying = (target + Vector2(Dynamite.skip, 0)).toOffset();
+        expect(Blast.reaches(thrower, lying), isFalse, reason: 'at $ahead');
+      }
     });
 
     test('stays inside the arena, room left to skip on', () {
@@ -124,6 +164,18 @@ void main() {
       expect(Bot.awayFrom(body, Vector2(90, 100)),
           {ObjectState.right, ObjectState.down});
     });
+
+    test('notices it only once its sparks hurry, and a slow one not at all',
+        () {
+      const quick = BotSkill.duelist;
+      expect(
+          Bot.notices(Dynamite.fuseTime - Dynamite.flightTime, quick), isFalse);
+      expect(Bot.notices(Dynamite.hurryTime, quick), isFalse);
+      expect(
+          Bot.notices(Dynamite.hurryTime - quick.reactionTime, quick), isTrue);
+      const slow = BotSkill(reactionTime: Dynamite.hurryTime + .1);
+      expect(Bot.notices(0, slow), isFalse);
+    });
   });
 
   group('in the arena', () {
@@ -163,36 +215,81 @@ void main() {
       expect(stick.isMounted, isTrue);
     });
 
-    test('a bot runs out of reach of the blast before the fuse burns down',
-        () async {
-      final bot = Bot(PlayerAnimationSet.of(Fighter.bandit, team: Team.right),
-          targets: const []);
-      bot.position = Vector2(300, 150);
-      await street.add(bot);
-      await game.ready();
+    group('a bot', () {
+      late Bot bot;
+      late Dynamite stick;
 
-      final feet =
-          Vector2(bot.position.x + bot.size.x / 2, bot.position.y + bot.size.y);
-      final stick = Dynamite(
-          from: feet - Vector2(Player.throwReach, 0),
-          height: 15,
-          to: feet - Vector2(Dynamite.skip, 0));
-      await street.add(stick);
-      await game.ready();
-      expect(Bot.isInBlastReach(bot.footprint, stick.restingSpot), isTrue);
+      // A bot wandering about, and a stick that comes to lie at 408, 200.
+      setUp(() async {
+        bot = Bot(PlayerAnimationSet.of(Fighter.bandit, team: Team.right),
+            targets: const [], random: Random(7));
+        bot.position = Vector2(100, 100);
+        stick = Dynamite(
+            from: Vector2(250, 200), height: 15, to: Vector2(400, 200));
+        await street.addAll([bot, stick]);
+        await game.ready();
+      });
 
-      // Straight away from it, across and up or down at once, as with no
-      // one to fight nothing but running from it does.
-      var ranAway = false;
-      for (var time = 0.0; time < Dynamite.fuseTime - .1; time += 1 / 60) {
-        game.update(1 / 60);
-        final states = bot.currentStates;
-        ranAway |= states.length == 2 &&
-            states.containsAll(Bot.awayFrom(bot.footprint, stick.restingSpot));
+      /// Runs the game until the bot notices the stick, then puts the bot
+      /// with its body's bottom left corner at [at], and returns where the
+      /// blast will be.
+      Future<Offset> standAtNotice(Vector2 at) async {
+        while (!Bot.notices(stick.fuseLeft - 1 / 60, BotSkill.duelist)) {
+          game.update(1 / 60);
+        }
+        bot.position = at - Vector2(0, bot.size.y);
+        return stick.restingSpot.toOffset();
       }
-      await game.ready();
-      expect(ranAway, isTrue);
-      expect(Bot.isInBlastReach(bot.footprint, stick.restingSpot), isFalse);
+
+      /// Runs the game until the frame before the stick goes off, calling
+      /// [onFrame] after each.
+      void runToBang([void Function()? onFrame]) {
+        while (stick.fuseLeft > 1.5 / 60) {
+          game.update(1 / 60);
+          onFrame?.call();
+        }
+      }
+
+      test('right by the stick when it notices is still caught in the blast',
+          () async {
+        final blast = await standAtNotice(Vector2(408 - 10.5, 200));
+        runToBang();
+        expect(Blast.reaches(bot.footprint, blast), isTrue);
+      });
+
+      test('near the edge of the blast gets out, and keeps out, steadily',
+          () async {
+        final blast = await standAtNotice(Vector2(408 + 40, 200));
+        expect(Bot.isInBlastReach(bot.footprint, stick.restingSpot), isTrue);
+
+        var wasOut = false;
+        var cameBack = false;
+        var changes = 0;
+        var states = {...bot.currentStates};
+        runToBang(() {
+          final out = !Blast.reaches(bot.footprint, blast);
+          cameBack |= wasOut && !out;
+          wasOut |= out;
+          if (!_sameStates(states, bot.currentStates)) {
+            changes++;
+            states = {...bot.currentStates};
+          }
+        });
+        expect(wasOut, isTrue);
+        expect(cameBack, isFalse);
+        expect(bot.currentStates.contains(ObjectState.left), isFalse);
+        expect(changes, lessThan(4));
+      });
+
+      test('keeps out of the reach of a stick it notices, walking about',
+          () async {
+        await standAtNotice(Vector2(408 + 70, 200));
+        runToBang(() => expect(
+            Bot.isInBlastReach(bot.footprint, stick.restingSpot), isFalse));
+      });
     });
   });
 }
+
+bool _sameStates(Set<ObjectState> a, Set<ObjectState> b) =>
+    a.length == b.length && a.containsAll(b);

@@ -21,11 +21,11 @@ import 'package:simple_western/scene/match.dart';
 /// up a moment later, and the bang frightens every crow and horse about.
 abstract final class Blast {
   /// How far from its middle the blast reaches.
-  static const radius = 44.0;
+  static const radius = 52.0;
 
   /// What the blast takes from whatever is up to each distance from its
   /// middle: half a fighter's health right by it, little at the edge.
-  static const _rings = [(12.0, 3), (28.0, 2), (radius, 1)];
+  static const _rings = [(14.0, 3), (33.0, 2), (radius, 1)];
 
   /// How long a blast takes to set off the powder near it, so a row of
   /// barrels goes up one after another.

@@ -15,6 +15,7 @@ import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/weapon.dart';
+import 'package:simple_western/effect/blast.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/gun.dart';
@@ -65,6 +66,11 @@ class Player extends PositionComponent
   static const _handHeight = 12.0;
   static const throwReach = 150.0;
   static const _throwAside = 50.0;
+
+  /// How far ahead a stick can be thrown at an enemy, and how far up or
+  /// down the ground from the thrower's line the enemy may stand.
+  static const aimReach = 260.0;
+  static const _aimAside = 60.0;
 
   /// The least room a stick lands from the arena's sides, so it lies in it
   /// after skipping on.
@@ -226,24 +232,58 @@ class Player extends PositionComponent
     throwDynamite(_pointAhead(_handReach, _handHeight), _throwTarget());
   }
 
-  /// Where a stick thrown now comes down, inside the arena.
-  Vector2 _throwTarget() => throwTarget(_pointAhead(0, size.y), facing,
-      states: currentStates, arena: (parent! as PositionComponent).size);
+  /// Where a stick thrown now comes down, inside the arena: at an enemy's
+  /// feet, if one stands ahead.
+  Vector2 _throwTarget() {
+    final arena = parent! as PositionComponent;
+    return throwTarget(feet, facing,
+        states: currentStates,
+        arena: arena.size,
+        enemies: [
+          for (final other in arena.children.query<Player>())
+            if (other.team != team && !other.eliminated) other.feet,
+        ]);
+  }
 
   /// Where a stick thrown by a fighter standing with its feet at [feet]
-  /// and facing [facing] (1 right, -1 left) comes down: [throwReach] ahead,
-  /// and further up or down the ground while it walks up or down, as
-  /// [states] say, inside an [arena] of that size.
+  /// and facing [facing] (1 right, -1 left) comes down, inside an [arena]
+  /// of that size. It lies, once it skips on, at the feet of the nearest of
+  /// [enemies], given by their feet, that stands ahead within [aimReach]
+  /// and near the thrower's line, and whose blast wouldn't reach the
+  /// thrower. With no such enemy, it comes down [throwReach] ahead, further
+  /// up or down the ground while it walks up or down, as [states] say.
   static Vector2 throwTarget(Vector2 feet, double facing,
-      {required Set<ObjectState> states, required Vector2 arena}) {
+      {required Set<ObjectState> states,
+      required Vector2 arena,
+      Iterable<Vector2> enemies = const []}) {
+    final thrower = Rect.fromLTWH(feet.x - standingSize.x / 2,
+        feet.y - standingSize.y, standingSize.x, standingSize.y);
+    Vector2? aim;
+    for (final enemy in enemies) {
+      final ahead = (enemy.x - feet.x) * facing;
+      if (ahead > 0 &&
+          ahead <= aimReach &&
+          (enemy.y - feet.y).abs() <= _aimAside &&
+          !Blast.reaches(thrower, enemy.toOffset()) &&
+          (aim == null || feet.distanceTo(enemy) < feet.distanceTo(aim))) {
+        aim = enemy;
+      }
+    }
+
     var aside = 0.0;
     if (states.contains(ObjectState.up)) aside -= _throwAside;
     if (states.contains(ObjectState.down)) aside += _throwAside;
+    final target = aim != null
+        ? Vector2(aim.x - facing * Dynamite.skip, aim.y)
+        : Vector2(feet.x + facing * throwReach, feet.y + aside);
     return Vector2(
-      (feet.x + facing * throwReach).clamp(_throwEdge, arena.x - _throwEdge),
-      (feet.y + aside).clamp(standingSize.y, arena.y),
+      target.x.clamp(_throwEdge, arena.x - _throwEdge),
+      target.y.clamp(standingSize.y, arena.y),
     );
   }
+
+  /// Where the player stands: the middle of the bottom of its body.
+  Vector2 get feet => _pointAhead(0, size.y);
 
   @override
   void onEliminating() {

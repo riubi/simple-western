@@ -41,10 +41,11 @@ class Dynamite extends PositionComponent with HasGameReference<GameApp> {
   /// How far up from the ground the middle of the stick is drawn, lying.
   static const _lyingRise = 2.0;
 
-  /// How often the fuse spits sparks, and how much more often near the end.
+  /// How often the fuse spits sparks, how much more often near the end, and
+  /// how long before the bang that is: when a bot notices the stick.
   static const _sparkEvery = .07;
   static const _hurriedSparks = .5;
-  static const _hurryTime = .6;
+  static const hurryTime = .5;
 
   static const _shadowWidth = 8.0;
   static const _shadowOpacity = .25;
@@ -79,8 +80,8 @@ class Dynamite extends PositionComponent with HasGameReference<GameApp> {
         restingSpot = _to + Vector2(_direction * skip, 0),
         super(position: _from.clone(), priority: Prioritized.overArena);
 
-  /// How long ago it was thrown.
-  double get age => _age;
+  /// How long until it goes off.
+  double get fuseLeft => fuseTime - _age;
 
   bool get _isFlying => _age < flightTime + _skipTime;
 
@@ -114,9 +115,8 @@ class Dynamite extends PositionComponent with HasGameReference<GameApp> {
     }
 
     _sinceSpark += dt;
-    final every = fuseTime - _age < _hurryTime
-        ? _sparkEvery * _hurriedSparks
-        : _sparkEvery;
+    final every =
+        fuseLeft < hurryTime ? _sparkEvery * _hurriedSparks : _sparkEvery;
     if (_sinceSpark >= every) {
       _sinceSpark = 0;
       parent?.add(PixelEffects.fuseSparks(_fuseTip, priority: priority + 1));

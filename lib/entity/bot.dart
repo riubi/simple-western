@@ -62,8 +62,11 @@ class Bot extends Player {
   static const double _levelTolerance = 1;
 
   /// How much further than a blast reaches the bot keeps from a lit stick
-  /// of dynamite.
+  /// of dynamite it has noticed, how much further again it runs before it
+  /// stops, and how far ahead it looks, walking, not to step back in.
   static const double _dynamiteRoom = 12;
+  static const double _clearRoom = 10;
+  static const double _lookAhead = 6;
 
   static const _movementActions = [
     ObjectState.up,
@@ -102,8 +105,8 @@ class Bot extends Player {
   bool _sidestepping = false;
   bool _sidestepTurned = false;
 
-  /// Whether the bot is running from a lit stick of dynamite.
-  bool _fleeing = false;
+  /// The lit stick of dynamite the bot runs from, and which way.
+  _Flight? _flight;
 
   Bot(PlayerAnimationSet animationSet,
       {required Iterable<Player> targets,
@@ -178,8 +181,15 @@ class Bot extends Player {
       distance < targetDistance - _retargetMargin;
 
   /// Whether a blast at [spot] would reach [mover], or nearly.
-  static bool isInBlastReach(Rect mover, Vector2 spot) =>
-      mover.distanceTo(spot.toOffset()) < Blast.radius + _dynamiteRoom;
+  static bool isInBlastReach(Rect mover, Vector2 spot,
+          {double room = _dynamiteRoom}) =>
+      mover.distanceTo(spot.toOffset()) < Blast.radius + room;
+
+  /// Whether a bot of [skill] has noticed a lit stick with [fuseLeft]: only
+  /// once its sparks hurry and the bot has taken its time to react, so a
+  /// slow one doesn't notice at all.
+  static bool notices(double fuseLeft, BotSkill skill) =>
+      fuseLeft <= Dynamite.hurryTime - skill.reactionTime;
 
   /// Which ways to go to get away from a blast at [spot]: across, and up
   /// or down, straight away from it.
@@ -203,7 +213,8 @@ class Bot extends Player {
   void update(double dt) {
     if (eliminated) return;
 
-    if (_fleeDynamite()) {
+    final sticks = _sticksNoticed();
+    if (_fleeDynamite(sticks, dt)) {
       super.update(dt);
       return;
     }
@@ -243,40 +254,84 @@ class Bot extends Player {
     }
 
     _stopOnTargetLine();
+    _keepOutOfReach(sticks);
 
     super.update(dt);
 
     _watchForBeingStuck(dt);
   }
 
-  /// Runs from a lit stick of dynamite whose blast would reach the bot, as
-  /// soon as it sees the stick, which takes it as long as it takes to
-  /// think, and drops whatever it was doing. Returns whether it runs.
-  bool _fleeDynamite() {
-    final sticks = parent?.children.query<Dynamite>() ?? const <Dynamite>[];
-    if (sticks.isNotEmpty) {
-      final body = footprint;
-      for (final stick in sticks) {
-        if (stick.age >= _skill.reactionTime &&
-            isInBlastReach(body, stick.restingSpot)) {
-          _fleeing = true;
-          _dropDetour();
-          currentStates
-            ..clear()
-            ..addAll(awayFrom(body, stick.restingSpot));
-          return true;
-        }
-      }
-    }
+  /// The lit sticks of dynamite about that the bot has noticed.
+  List<Dynamite> _sticksNoticed() => [
+        for (final stick
+            in parent?.children.query<Dynamite>() ?? const <Dynamite>[])
+          if (notices(stick.fuseLeft, _skill)) stick,
+      ];
 
-    if (_fleeing) {
-      // Safe: thinks again at once about what to do.
-      _fleeing = false;
+  /// Runs from a stick it has noticed whose blast would reach it, dropping
+  /// whatever it was doing, the same way until well clear or the stick goes
+  /// off. Returns whether it runs.
+  bool _fleeDynamite(List<Dynamite> sticks, double dt) {
+    final body = footprint;
+    var flight = _flight;
+    if (flight != null && flight.isOver(body)) {
+      // Clear: thinks again at once about what to do.
+      flight = _flight = null;
       currentStates.clear();
       _thinkAgainNow();
     }
-    return false;
+
+    if (flight == null) {
+      final stick = sticks
+          .where((stick) => isInBlastReach(body, stick.restingSpot))
+          .firstOrNull;
+      if (stick == null) {
+        return false;
+      }
+      flight = _flight = _Flight(stick, awayFrom(body, stick.restingSpot));
+      _dropDetour();
+      _stuckFor = 0;
+    } else if (!animation.isBlocked && pace <= _stuckPace) {
+      // Up against a wall or cover that way: the other way up or down.
+      _stuckFor += dt;
+      if (_stuckFor >= _stuckTime) {
+        _stuckFor = 0;
+        flight.turnAlong();
+      }
+    } else {
+      _stuckFor = 0;
+    }
+
+    currentStates
+      ..clear()
+      ..addAll(flight.way);
+    return true;
   }
+
+  /// Steps nowhere that takes it into the reach of a stick it has noticed:
+  /// it waits there, shooting if it can, until the stick goes off.
+  void _keepOutOfReach(List<Dynamite> sticks) {
+    if (sticks.isEmpty) {
+      return;
+    }
+    final body = footprint;
+    currentStates.removeWhere((state) {
+      final step = _step(state, _lookAhead);
+      return step != Offset.zero &&
+          sticks.any(
+              (stick) => isInBlastReach(body.shift(step), stick.restingSpot));
+    });
+  }
+
+  /// How far a step of [reach] going [state] takes the bot: nowhere for
+  /// what isn't a move.
+  static Offset _step(ObjectState state, double reach) => switch (state) {
+        ObjectState.up => Offset(0, -reach),
+        ObjectState.down => Offset(0, reach),
+        ObjectState.left => Offset(-reach, 0),
+        ObjectState.right => Offset(reach, 0),
+        _ => Offset.zero,
+      };
 
   /// Stops going up or down once on the target's line, if its skill says
   /// so, rather than walking past it until the bot thinks again. It shoots
@@ -533,19 +588,7 @@ class Bot extends Player {
   /// The footprint of what the bot pushes against going [push], or null
   /// when it is the arena's wall.
   Rect? _obstacleAhead(ObjectState push) {
-    const reach = 2.0;
-    final ahead = footprint.translate(
-      switch (push) {
-        ObjectState.left => -reach,
-        ObjectState.right => reach,
-        _ => 0,
-      },
-      switch (push) {
-        ObjectState.up => -reach,
-        ObjectState.down => reach,
-        _ => 0,
-      },
-    );
+    final ahead = footprint.shift(_step(push, 2));
     for (final other
         in parent?.children.whereType<Obstaclable>() ?? const <Obstaclable>[]) {
       if (other != this && other.footprint.overlaps(ahead)) {
@@ -561,5 +604,31 @@ class Bot extends Player {
         ObjectState.up => ObjectState.down,
         ObjectState.down => ObjectState.up,
         _ => state,
+      };
+}
+
+/// A lit stick of dynamite a bot runs from, and which way: across and up
+/// or down at once, straight away from it, picked as it sets off so it
+/// doesn't turn back and forth on the way.
+class _Flight {
+  final Dynamite stick;
+  Set<ObjectState> way;
+
+  _Flight(this.stick, this.way);
+
+  /// Whether the bot whose body is at [body] can stop running: the stick
+  /// went off, or the bot is well clear of its blast.
+  bool isOver(Rect body) =>
+      !stick.isMounted ||
+      stick.isRemoving ||
+      !Bot.isInBlastReach(body, stick.restingSpot,
+          room: Bot._dynamiteRoom + Bot._clearRoom);
+
+  /// Runs the other way up or down, the same way across.
+  void turnAlong() => way = {
+        for (final state in way)
+          state == ObjectState.up || state == ObjectState.down
+              ? Bot._opposite(state)
+              : state,
       };
 }

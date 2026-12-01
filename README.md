@@ -35,9 +35,10 @@ rows, just not where a mirror would put it, and a few pieces stand on the middle
 Red **powder barrels**, marked with a cross, blow up when shot: everyone near is hurt, the cover around takes a
 beating and the barrels nearby go up too. Plain wooden barrels only break.
 
-Players carry two sticks of **dynamite** (three at most); bots carry none. A stick flies over the cover, lands a good way
-ahead, further up or down the street if you throw it while walking up or down, and blows up like a powder barrel
-two seconds after the throw. Bots run from a lit stick.
+Players carry two sticks of **dynamite** (three at most); bots carry none. A stick flies over the cover and comes to
+lie at the feet of the nearest enemy ahead of you, near your line; with no one there, it lands a good way ahead,
+further up or down the street if you throw it while walking up or down. It blows up like a powder barrel two seconds
+after the throw. Bots notice a lit stick only once its sparks hurry, and run from it if they are quick enough.
 
 The horses tied up along the town's street or grazing at the ranch don't like gunfire: a bullet close by or any blast
 and they bolt, coming back once it goes quiet.
