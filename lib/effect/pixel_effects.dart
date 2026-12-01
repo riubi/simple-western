@@ -169,6 +169,25 @@ abstract final class PixelEffects {
           ),
       ]);
 
+  /// A couple of sparks spitting from a burning fuse at [at], and a wisp of
+  /// its smoke.
+  static Component fuseSparks(Vector2 at, {required int priority}) =>
+      _burst(at, priority, [
+        for (var i = 0; i < 2; i++)
+          _pixel(
+            _flashSparks[i % _flashSparks.length],
+            lifespan: _random.between(.08, .18),
+            speed: Vector2(_random.between(-40, 40), _random.between(-60, -15)),
+            acceleration: Vector2(0, 160),
+          ),
+        _pixel(
+          _smoke,
+          size: 2,
+          lifespan: _random.between(.3, .5),
+          speed: Vector2(_random.between(-6, 6), _random.between(-18, -10)),
+        ),
+      ]);
+
   /// A few streaks of sand blown right past [at], as by the gust that rolls
   /// a tumbleweed.
   static Component gust(Vector2 at, {required int priority}) =>

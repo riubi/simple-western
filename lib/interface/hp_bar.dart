@@ -1,13 +1,19 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:simple_western/entity/player.dart';
 
 /// The player's health in its team's colour: a notch for every hit point,
-/// lit along its top, the lost ones dark. It flashes white at a hit.
+/// lit along its top, the lost ones dark. It flashes white at a hit. A
+/// fighter much tougher than a person, such as a gang's boss, has a longer
+/// bar, so its notches stay apart.
 class HpBar extends PositionComponent {
   static const double barWidth = 28;
   static const double barHeight = 3;
+
+  /// The narrowest a notch gets before the bar grows longer.
+  static const _narrowestNotch = 2.0;
   static const double borderWidth = 1;
   static const _gap = 1.0;
   static const _flashTime = .12;
@@ -25,8 +31,12 @@ class HpBar extends PositionComponent {
 
   HpBar(this.player)
       : super(
-            size: Vector2(
-                barWidth + borderWidth * 2, barHeight + borderWidth * 2));
+            size: Vector2(widthFor(player.maxHp) + borderWidth * 2,
+                barHeight + borderWidth * 2));
+
+  /// How long the bar is, inside its border, for [maxHp] notches.
+  static double widthFor(int maxHp) =>
+      max(barWidth, maxHp * (_narrowestNotch + _gap) - _gap);
 
   @override
   Future<void> onLoad() async {
@@ -59,7 +69,7 @@ class HpBar extends PositionComponent {
     canvas.drawRect(size.toRect(), _paint);
 
     final notches = player.maxHp;
-    final notch = (barWidth - _gap * (notches - 1)) / notches;
+    final notch = (size.x - borderWidth * 2 - _gap * (notches - 1)) / notches;
     final flashing = _flashLeft > 0;
     for (var i = 0; i < notches; i++) {
       final left = borderWidth + i * (notch + _gap);

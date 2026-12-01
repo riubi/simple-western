@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:simple_western/config/common_object_asset.dart';
 
 /// What the land around an arena looks like.
@@ -6,9 +8,16 @@ enum Setting {
   /// around the arena.
   desert(
     ground: 'backgrounds/ground.png',
-    entry: (8, 312),
     plants: [CommonObjectAsset.bush, CommonObjectAsset.grass],
     plantCount: 6,
+    cover: [
+      CommonObjectAsset.rock,
+      CommonObjectAsset.tree,
+      CommonObjectAsset.cactus,
+      CommonObjectAsset.barrel,
+      CommonObjectAsset.crates,
+    ],
+    powder: 1,
     outside: [
       CommonObjectAsset.cactus,
       CommonObjectAsset.bush,
@@ -17,6 +26,77 @@ enum Setting {
       CommonObjectAsset.barrel,
       CommonObjectAsset.crates,
       CommonObjectAsset.rock,
+    ],
+  ),
+
+  /// A dry riverbed between red cliffs: rocks to hide behind, and the
+  /// miners' crates and powder left about.
+  canyon(
+    ground: 'backgrounds/canyon-ground.png',
+    street: 'backgrounds/canyon.png',
+    plants: [CommonObjectAsset.bush, CommonObjectAsset.grass],
+    plantCount: 4,
+    cover: [
+      CommonObjectAsset.rock,
+      CommonObjectAsset.crates,
+      CommonObjectAsset.barrel,
+      CommonObjectAsset.cactus,
+    ],
+    powder: 2,
+    outside: [
+      CommonObjectAsset.rock,
+      CommonObjectAsset.rock,
+      CommonObjectAsset.cactus,
+      CommonObjectAsset.bush,
+      CommonObjectAsset.crates,
+      CommonObjectAsset.barrel,
+    ],
+  ),
+
+  /// The graveyard on the hill by the chapel: headstones bullets only chip
+  /// and coffins stood on end, and crosses over the graves around.
+  bootHill(
+    ground: 'backgrounds/boot-hill-ground.png',
+    street: 'backgrounds/boot-hill.png',
+    plants: [CommonObjectAsset.grass],
+    plantCount: 5,
+    cover: [
+      CommonObjectAsset.tombstone,
+      CommonObjectAsset.rock,
+      CommonObjectAsset.coffin,
+    ],
+    powder: 0,
+    outside: [
+      CommonObjectAsset.cross,
+      CommonObjectAsset.cross,
+      CommonObjectAsset.tombstone,
+      CommonObjectAsset.grass,
+      CommonObjectAsset.bush,
+    ],
+  ),
+
+  /// A ranch's yard by the barn: hay bales, troughs and the well, and
+  /// horses grazing past the walls.
+  ranch(
+    ground: 'backgrounds/ranch-ground.png',
+    street: 'backgrounds/ranch.png',
+    plants: [CommonObjectAsset.grass, CommonObjectAsset.bush],
+    plantCount: 7,
+    cover: [
+      CommonObjectAsset.trough,
+      CommonObjectAsset.well,
+      CommonObjectAsset.hay,
+      CommonObjectAsset.hay,
+      CommonObjectAsset.crates,
+      CommonObjectAsset.barrel,
+    ],
+    powder: 1,
+    outside: [
+      CommonObjectAsset.hay,
+      CommonObjectAsset.horse,
+      CommonObjectAsset.grass,
+      CommonObjectAsset.barrel,
+      CommonObjectAsset.trough,
     ],
   ),
 
@@ -31,6 +111,15 @@ enum Setting {
     entry: (84, 236),
     plants: [CommonObjectAsset.grass],
     plantCount: 3,
+    cover: [
+      CommonObjectAsset.trough,
+      CommonObjectAsset.well,
+      CommonObjectAsset.crates,
+      CommonObjectAsset.barrel,
+    ],
+    powder: 2,
+    // The bandits come in past the walls: no cover there to block them.
+    wallRoom: 100,
     outside: [],
     // A horse tied by a lamp and a shed up the street, a house, a wagon and
     // some goods down it, so the way in stays open in the middle.
@@ -50,17 +139,37 @@ enum Setting {
 
   const Setting({
     required this.ground,
-    required this.entry,
+    this.entry = (8, 312),
     required this.plants,
     required this.plantCount,
+    required this.cover,
+    required this.powder,
     required this.outside,
+    this.wallRoom = 40,
     this.frame = const [],
     this.street,
   });
 
+  /// Where duels are fought, picked at random; survival holds the town.
+  static Setting any(Random random) => values[random.nextInt(values.length)];
+
   /// The ground the arena is on, repeating down to the bottom of the
   /// screen: the desert's sand or the street's packed dirt.
   final String ground;
+
+  /// The cover the arena's maps are made of, both what bullets only chip
+  /// and what they break; a kind given twice turns up twice as often.
+  final List<CommonObjectAsset> cover;
+
+  /// How many powder barrels each side gets at most.
+  final int powder;
+
+  /// Every kind of cover the arena's maps may have, powder barrels too.
+  Set<CommonObjectAsset> get coverKinds =>
+      {...cover, if (powder > 0) CommonObjectAsset.powderBarrel};
+
+  /// How far the cover keeps from the side walls.
+  final double wallRoom;
 
   /// Low plants scattered over the arena, and how many.
   final List<CommonObjectAsset> plants;
@@ -71,6 +180,7 @@ enum Setting {
   final (double top, double bottom) entry;
 
   /// The props scattered at random outside the arena's walls, to frame it.
+  /// A horse there grazes, and runs off when frightened.
   final List<CommonObjectAsset> outside;
 
   /// Props placed by hand outside the side walls instead, the same on both

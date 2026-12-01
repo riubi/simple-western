@@ -15,7 +15,7 @@ import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/net_sync.dart';
 import 'package:simple_western/online/online_message.dart';
 import 'package:simple_western/online/online_session.dart';
-import 'package:simple_western/scene/battle_map.dart';
+import 'package:simple_western/config/setting.dart';
 import 'package:simple_western/scene/match.dart';
 import 'package:simple_western/scene/survival.dart';
 import 'package:simple_western/screens/menu.dart';
@@ -93,7 +93,10 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       ..pauseStopsEngine = false
       ..inOnlineGame = true
       ..waitingForHost = !session.isHost
-      ..rematch = session.isHost ? _rematchOnline : null;
+      ..rematch = session.isHost
+          ? _rematchOnline
+          : () => session.send(OnlineMessage.encodeRematchRequest(
+              _onlineSetup?.seed ?? setup.seed));
 
     // The online lobby's text fields held the keyboard focus until now.
     focusNode.requestFocus();
@@ -128,19 +131,21 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   void _wireSession(OnlineSession session) {
     session.onMessage = (message) {
       switch (message) {
+        // A guest asks for a rematch; the host starts it for everyone.
+        // Both may have asked at once: one new round, not two.
+        case RematchRequestMessage(:final seed)
+            when session.isHost && seed == _onlineSetup?.seed:
+          _rematchOnline();
         case RematchMessage(:final seed):
           final setup = _onlineSetup;
           if (setup != null) {
             _restartOnlineRound(setup.withSeed(seed));
           }
-        case SnapshotMessage(:final player) ||
-              ShootMessage(:final player) ||
-              HpMessage(:final player):
+        case PlayerMessage(:final player):
           _drivers[player]?.apply(message);
         // The survival's waves are the host's alone.
-        case SpawnMessage(:final id, :final fighter, :final x, :final y)
-            when !session.isHost:
-          _spawnRemoteBandit(id, fighter, x, y);
+        case SpawnMessage() when !session.isHost:
+          _spawnRemoteBandit(message);
         case WaveMessage() when !session.isHost:
           _survival?.applyWave(message);
         default:
@@ -190,7 +195,9 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       } else {
         // Another device's fighter, or the host's bot on a guest's screen.
         player = Player(KeyBindingSet.none(), _animationSetOf(entry, team),
-            label: '${entry.id + 1}', isRemote: true);
+            label: '${entry.id + 1}',
+            isRemote: true,
+            carriesDynamite: entry.driver != MatchSetup.botDriver);
         final driver = NetDriver(player);
         _drivers[entry.id] = driver;
         player.add(driver);
@@ -221,7 +228,7 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       teams[Team.right]!,
       onFinish: _onMatchFinished,
       sideReserve: isTouchDevice ? TouchControls.sideReserve : 0,
-      map: survival != null ? BattleMap.town : null,
+      setting: survival != null ? Setting.town : null,
       random: Random(setup.seed),
       survival: survival,
     );
@@ -242,16 +249,24 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
   static PlayerAnimationSet _animationSetOf(RosterEntry entry, Team team) =>
       PlayerAnimationSet.of(entry.fighter, team: team, weapon: entry.weapon);
 
-  /// A survival bandit the host brought in, as a figure its messages drive.
-  void _spawnRemoteBandit(int id, Fighter fighter, double x, double y) {
+  /// A survival bandit the host brought in, as a figure its messages drive:
+  /// as tough as the host's, with its gun, so its shots fly as they do
+  /// there.
+  void _spawnRemoteBandit(SpawnMessage spawn) {
     final match = _match;
+    final id = spawn.id;
     if (match == null || _drivers.containsKey(id)) {
       return;
     }
 
-    final bandit = Player(KeyBindingSet.none(),
-        PlayerAnimationSet.of(fighter, team: Survival.banditTeam),
-        isRemote: true);
+    final bandit = Player(
+        KeyBindingSet.none(),
+        PlayerAnimationSet.of(spawn.fighter,
+            team: Survival.banditTeam, weapon: spawn.weapon),
+        isRemote: true,
+        maxHp: spawn.hp,
+        label: Survival.labelOf(boss: spawn.isBoss),
+        carriesDynamite: false);
     final driver = NetDriver(bandit);
     _drivers[id] = driver;
     bandit.add(driver);
@@ -261,7 +276,8 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       _drivers.remove(id);
       _match?.battle.clearAway(bandit);
     });
-    match.bringIn(bandit, Vector2(x, y));
+    match.bringIn(bandit, Vector2(spawn.x, spawn.y));
+    Survival.greet(bandit, spawn.phrase);
   }
 
   void stopMatch() {

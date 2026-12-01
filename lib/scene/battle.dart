@@ -16,7 +16,9 @@ import 'package:simple_western/object/common_object.dart';
 import 'package:simple_western/object/crow.dart';
 import 'package:simple_western/object/explosive_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
+import 'package:simple_western/object/horse.dart';
 import 'package:simple_western/object/scenery.dart';
+import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/scene/battle_map.dart';
 import 'package:simple_western/scene/wind.dart';
 
@@ -107,13 +109,21 @@ class Battle extends PositionComponent with Borderable {
     );
   }
 
+  /// Everywhere a player may start in an arena [width] wide, in any row of
+  /// either team.
+  static List<Rect> everyStart(double width) => [
+        for (final team in Team.values)
+          for (var row = 0; row < MatchSetup.maxPerTeam; row++)
+            startOf(width, team: team, row: row),
+      ];
+
   @override
   Future<void> onLoad() async {
     _placeTeam(_leftTeam, Team.left);
     _placeTeam(_rightTeam, Team.right);
 
-    for (final (kind, position) in _map.layout(size.x)) {
-      _cover.add((kind, position, _solid(position, kind)));
+    for (final (kind, position) in _map.cover) {
+      _cover.add((kind, position.clone(), _solid(position.clone(), kind)));
     }
     final cover = [for (final (_, _, piece) in _cover) piece!];
     final plants = _plantsAround(cover).toList();
@@ -201,7 +211,7 @@ class Battle extends PositionComponent with Borderable {
       if (piece != null && !piece.isRemoved) {
         continue;
       }
-      final spot = _footprint(position, kind);
+      final spot = kind.footprintAt(position);
       if (living.any(spot.inflate(_restoreRoom).overlaps)) {
         continue;
       }
@@ -241,6 +251,14 @@ class Battle extends PositionComponent with Borderable {
     }
   }
 
+  /// Brings back the horses that ran off, as the street goes quiet between
+  /// survival waves.
+  void bringHorsesBack() {
+    for (final horse in children.whereType<Horse>()) {
+      horse.comeBack();
+    }
+  }
+
   void _placeTeam(Set<Player> players, Team team) {
     var row = 0;
     for (final player in players) {
@@ -261,7 +279,7 @@ class Battle extends PositionComponent with Borderable {
   Iterable<Scenery> _plantsAround(List<CommonObject> cover) sync* {
     final taken = [
       for (final piece in cover)
-        _footprint(piece.position, piece.asset).inflate(_plantMargin),
+        piece.asset.footprintAt(piece.position).inflate(_plantMargin),
       for (final player in _everyone)
         (player.position.toOffset() & player.size.toSize()).inflate(teamMargin),
     ];
@@ -276,7 +294,7 @@ class Battle extends PositionComponent with Borderable {
         _random.nextDouble() * (size.x - kind.hitbox.$1),
         _random.nextDouble() * (size.y - kind.hitbox.$2),
       );
-      final footprint = _footprint(position, kind).inflate(_plantMargin);
+      final footprint = kind.footprintAt(position).inflate(_plantMargin);
       if (taken.any(footprint.overlaps)) {
         continue;
       }
@@ -292,7 +310,7 @@ class Battle extends PositionComponent with Borderable {
   Iterable<GroundDecal> _decalsAround(List<CommonObject> cover) sync* {
     final taken = [
       for (final piece in cover)
-        _footprint(piece.position, piece.asset).inflate(_decalMargin),
+        piece.asset.footprintAt(piece.position).inflate(_decalMargin),
     ];
     var placed = 0;
 
@@ -319,7 +337,7 @@ class Battle extends PositionComponent with Borderable {
   /// Flocks of crows on the ground, away from the cover and the fighters.
   Iterable<Crow> _crowsAround(List<CommonObject> cover) sync* {
     final taken = _crowRoomAround([
-      for (final piece in cover) _footprint(piece.position, piece.asset),
+      for (final piece in cover) piece.asset.footprintAt(piece.position),
     ]);
     for (final spot in _freeSpots(_flocks, taken, _random)) {
       final crows = 1 + _random.nextInt(_flockSize);
@@ -368,11 +386,17 @@ class Battle extends PositionComponent with Borderable {
   }
 
   /// Props outside [side]'s wall, to frame the arena: where the map's
-  /// setting puts them, or else of its kinds scattered at random.
-  Iterable<Scenery> _sceneryOutside(Team side) sync* {
+  /// setting puts them, or else of its kinds scattered at random. A horse
+  /// there runs off away from the arena when frightened.
+  Iterable<PositionComponent> _sceneryOutside(Team side) sync* {
+    PositionComponent prop(CommonObjectAsset kind, double x, double y) =>
+        kind == CommonObjectAsset.horse
+            ? Horse(Vector2(x, y), runsLeft: side == Team.left)
+            : Scenery(Vector2(x, y), kind);
+
     for (final (kind, out, y) in _map.setting.frame) {
-      final x = side == Team.left ? -out - kind.hitbox.$1 : size.x + out;
-      yield Scenery(Vector2(x, y), kind);
+      yield prop(
+          kind, side == Team.left ? -out - kind.hitbox.$1 : size.x + out, y);
     }
     if (_map.setting.frame.isNotEmpty) {
       return;
@@ -387,7 +411,7 @@ class Battle extends PositionComponent with Borderable {
       final y =
           _sceneryTop + _random.nextDouble() * (_sceneryBottom - _sceneryTop);
 
-      yield Scenery(Vector2(x, y), kind);
+      yield prop(kind, x, y.roundToDouble());
     }
   }
 
@@ -399,7 +423,4 @@ class Battle extends PositionComponent with Borderable {
           : kind.isBreakable
               ? BreakableObject(position, kind)
               : CommonObject(position, kind);
-
-  static Rect _footprint(Vector2 position, CommonObjectAsset kind) =>
-      Rect.fromLTWH(position.x, position.y, kind.hitbox.$1, kind.hitbox.$2);
 }

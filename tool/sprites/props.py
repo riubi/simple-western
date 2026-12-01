@@ -2,10 +2,11 @@
 
     python3 tool/sprites/props.py [--preview DIR]
 
-Writes assets/images/objects/<name>.png. Like the cactus and the tree, each
-art pixel is 4 PNG pixels, the game draws them at half size, and they have
-no outline: two or three flat shades per material, lit from the left, and a
-faint shadow where they touch the ground. With --preview, writes them
+Writes assets/images/objects/<name>.png, and dynamite.png, a stick of
+dynamite turning over in eight frames side by side. Like the cactus and the
+tree, each art pixel is 4 PNG pixels, the game draws them at half size, and
+they have no outline: two or three flat shades per material, lit from the
+left, and a faint shadow where they touch the ground. With --preview, writes them
 enlarged on sand next to the cactus and the tree instead.
 """
 
@@ -14,6 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from compose import sheet  # noqa: E402
 from pixels import read_png, write_png  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -56,6 +58,15 @@ PALETTE = {
     'v': (0x6B, 0x96, 0xA3, 255),
     # The shadow where a prop meets the ground, as faint as the cactus's.
     '_': (0, 0, 0, 58),
+    # A stick of dynamite's fuse.
+    'f': (0xE6, 0xD6, 0xB0, 255),
+    # Straw in a hay bale, lit from the left, and the twine round it.
+    'A': (0xE8, 0xC8, 0x72, 255),
+    'a': (0xD2, 0xAE, 0x58, 255),
+    'z': (0xA8, 0x84, 0x3A, 255),
+    't': (0x6E, 0x4A, 0x22, 255),
+    # Moss on an old headstone.
+    'm': (0x7E, 0x86, 0x52, 255),
 }
 
 PROPS = {
@@ -159,6 +170,65 @@ PROPS = {
         "Rrqrrrrrqrrrrqq",
         "_______________",
     ],
+    # A headstone on Boot Hill: a slab rounded at the top, a cross cut in
+    # it, moss creeping up from the ground. Bullets only chip it.
+    'tombstone': [
+        "...RRRRr...",
+        ".RRRRRRrrr.",
+        "RRRRRqRRrrq",
+        "RRRRqqqRrrq",
+        "RRRRRqRRrrq",
+        "RRRRRqRRrrq",
+        "RRRRRRRrrrq",
+        "RRRRRRrrrrq",
+        "RRmRRrrrrqq",
+        "RmmRrrrmrqq",
+        "qqqqqqqqqqq",
+        "___________",
+    ],
+    # A coffin stood on end, waiting for its owner, a cross on its lid.
+    'coffin': [
+        "..HHHHH..",
+        ".HWWLLLH.",
+        "HWWLLLLDH",
+        "HWLLHLLDH",
+        "HWLHHHLDH",
+        "HWLLHLLDH",
+        "HWLLHLLDH",
+        ".HWLLLDH.",
+        ".HWLLLDH.",
+        ".HWLLLDH.",
+        ".HWLLLDH.",
+        "..HWLDH..",
+        "..HWLDH..",
+        "..HHHHH..",
+        "_________",
+    ],
+    # A bale of hay tied with twine, as on the ranch.
+    'hay': [
+        ".AAAAAAAAAAAAa.",
+        "AAAAAaAAAAaAaaz",
+        "AaAAtAAaAtAAaaz",
+        "AAAAtAAAAtAaazz",
+        "AAaAtAAAatAAazz",
+        "AAAAtAaAAtAaazz",
+        "aAAAtAAAAtAazzz",
+        "aaaataaaatazzzz",
+        ".azztzzzztzzzz.",
+        "_______________",
+    ],
+    # A wooden cross over an old grave, outside the arena.
+    'cross': [
+        "..HH...",
+        "..WL...",
+        "HHWLHH.",
+        "WWWLLD.",
+        "..WL...",
+        "..WL...",
+        "..WL...",
+        "..WD...",
+        "._____.",
+    ],
 }
 
 # Props after a few bullets, drawn on the same grid as the whole ones so
@@ -213,6 +283,37 @@ DAMAGED = {
         "HHHHHHHHHHHHH.",
         "_____________.",
     ],
+    # The lid split and shot through.
+    'coffin-hit': [
+        "..HHH.H..",
+        ".HWW.LLH.",
+        "HWWLLoWDH",
+        "HWLLHLLDH",
+        "HWLHH.LDH",
+        "HWLLHLLDH",
+        "HWoWHLLDH",
+        ".HWLLLDH.",
+        ".HWLL.DH.",
+        ".HWLLLDH.",
+        ".HWLoWDH.",
+        "..HWLDH..",
+        "..HWLDH..",
+        "..HHHHH..",
+        "_________",
+    ],
+    # Straw torn out of the top and the side, a tie snapped.
+    'hay-hit': [
+        "....A..AA..a...",
+        ".AAAA.AAAAaA.a.",
+        "AaAAtAAa.tAAaaz",
+        "AAAA.AAAAtAa.zz",
+        "AAaAAAAAatAAazz",
+        "AAAA.AaAAtAa..z",
+        "aAAAtAAAAtAazzz",
+        "aaaataaaatazzzz",
+        ".azztzzzztzzzz.",
+        "_______________",
+    ],
 }
 
 # What is left of a prop once it breaks, lying flat: players walk over it.
@@ -243,6 +344,24 @@ WRECKS = {
         "HWLLHLLLHLLHWWLD",
         "HHHHHHHHHHHH....",
         "____________.___",
+    ],
+    # The coffin's boards scattered, its lid face down.
+    'coffin-wreck': [
+        "....HHHHHHHH....",
+        ".WL.HWLLLLDH..W.",
+        "....HHHHHHHH.WLD",
+        "HWD..........H..",
+        ".WLLDH...HWLLD..",
+        "._____.._______.",
+    ],
+    # Straw spread over the ground, a loop of twine in it.
+    'hay-wreck': [
+        "..a...A....a....",
+        ".AaA.zAAa.AaAz..",
+        "aAAzAAtttAAaAAa.",
+        ".zAaAtAAAtzAAzAa",
+        "..a.zAaAzaA.za..",
+        ".______________.",
     ],
     # A stump, pale where it broke, and the top lying beside it.
     'cactus-wreck': [
@@ -295,6 +414,60 @@ DECALS = {
         "......c...",
     ],
 }
+
+
+# A stick of dynamite, red paper lit from above, its fuse at one end:
+# lying across, and turned an eighth further over in each next frame, as it
+# tumbles through the air thrown right. The last four are the first four
+# upside down.
+DYNAMITE_QUARTER = [
+    [
+        "........",
+        "........",
+        "......f.",
+        ".FFFFFf.",
+        ".eeeee..",
+        "........",
+        "........",
+        "........",
+    ],
+    [
+        "........",
+        ".F......",
+        ".eF.....",
+        "..eF....",
+        "...eF...",
+        "....eF..",
+        ".....ef.",
+        "......f.",
+    ],
+    [
+        "........",
+        "...eF...",
+        "...eF...",
+        "...eF...",
+        "...eF...",
+        "...eF...",
+        "....f...",
+        ".....f..",
+    ],
+    [
+        "........",
+        "......e.",
+        ".....eF.",
+        "....eF..",
+        "...eF...",
+        "..eF....",
+        ".fF.....",
+        "f.......",
+    ],
+]
+
+
+def dynamite():
+    frames = DYNAMITE_QUARTER + [[line[::-1] for line in frame[::-1]]
+                                 for frame in DYNAMITE_QUARTER]
+    return sheet([to_image(frame) for frame in frames])
 
 
 def to_image(art):
@@ -357,6 +530,7 @@ def main():
     images = {name: to_image(art)
               for name, art in {**PROPS, **DAMAGED, **WRECKS, **DECALS}.items()}
     images['cactus-hit'] = damaged_cactus()
+    images['dynamite'] = dynamite()
     if '--preview' in sys.argv:
         directory = sys.argv[sys.argv.index('--preview') + 1]
         os.makedirs(directory, exist_ok=True)

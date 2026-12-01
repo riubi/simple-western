@@ -303,14 +303,55 @@ void main() {
     });
 
     test('a spawn makes the round trip', () {
-      final decoded = OnlineMessage.decode(
-          OnlineMessage.encodeSpawn(1000, Fighter.ranger, 799.95, 123.45));
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeSpawn(
+          1000, Fighter.ranger, 799.95, 123.45,
+          weapon: Weapon.revolver, hp: 3));
       expect(decoded, isA<SpawnMessage>());
       final spawn = decoded as SpawnMessage;
       expect(spawn.id, 1000);
       expect(spawn.fighter, Fighter.ranger);
       expect(spawn.x, 800.0);
       expect(spawn.y, 123.5);
+      expect(spawn.weapon, Weapon.revolver);
+      expect(spawn.hp, 3);
+      expect(spawn.isBoss, isFalse);
+    });
+
+    test("a boss's spawn carries its gun, its health and its phrase", () {
+      final spawn = OnlineMessage.decode(OnlineMessage.encodeSpawn(
+          1004, Fighter.outlaw, 800, 200,
+          weapon: Weapon.shotgun, hp: 12, phrase: 2)) as SpawnMessage;
+      expect(spawn.weapon, Weapon.shotgun);
+      expect(spawn.hp, 12);
+      expect(spawn.isBoss, isTrue);
+      expect(spawn.phrase, 2);
+    });
+
+    test('a spawn without its gun or health is ignored', () {
+      expect(
+          OnlineMessage.decode(
+              '{"t":"sp","i":1000,"f":"ranger","x":800,"y":100}'),
+          isNull);
+      expect(
+          OnlineMessage.decode('{"t":"sp","i":1000,"f":"ranger","x":800,'
+              '"y":100,"w":"cannon","h":3}'),
+          isNull);
+    });
+
+    test('a throw makes the round trip', () {
+      final thrown = OnlineMessage.decode(
+              OnlineMessage.encodeThrow(2, 101.26, 55.5, 251.31, 79.99))
+          as ThrowMessage;
+      expect(thrown.player, 2);
+      expect((thrown.x, thrown.y), (101.3, 55.5));
+      expect((thrown.toX, thrown.toY), (251.3, 80.0));
+    });
+
+    test("a guest's rematch request makes the round trip", () {
+      final request =
+          OnlineMessage.decode(OnlineMessage.encodeRematchRequest(42));
+      expect(request, isA<RematchRequestMessage>());
+      expect((request as RematchRequestMessage).seed, 42);
     });
 
     test('a wave makes the round trip', () {

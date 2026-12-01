@@ -19,6 +19,7 @@ class GuideScreen extends StatelessWidget {
         (['W', 'A', 'S', 'D'], 'MOVE'),
         (['SPACE'], 'SHOOT'),
         (['R'], 'RELOAD'),
+        (['E'], 'DYNAMITE'),
       ],
     ),
     (
@@ -27,6 +28,7 @@ class GuideScreen extends StatelessWidget {
         (['ARROWS'], 'MOVE'),
         (['R SHIFT'], 'SHOOT'),
         (['ENTER'], 'RELOAD'),
+        (['/'], 'DYNAMITE'),
       ],
     ),
   ];
@@ -38,6 +40,7 @@ class GuideScreen extends StatelessWidget {
         (['STICK'], 'MOVE'),
         (['FIRE'], 'SHOOT'),
         (['RELOAD'], 'RELOAD'),
+        (['TNT'], 'DYNAMITE'),
         (['II'], 'PAUSE'),
       ],
     ),

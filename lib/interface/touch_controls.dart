@@ -9,7 +9,7 @@ import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/game_text_style.dart';
 
 /// On-screen controls for phones and tablets: a joystick to move and buttons
-/// to shoot, reload and pause.
+/// to shoot, reload, throw dynamite and pause.
 ///
 /// Like the keyboard and the bots, it only writes [ObjectState]s into the
 /// player's `currentStates`, so the rest of the game doesn't know about it.
@@ -23,6 +23,7 @@ class TouchControls extends PositionComponent with HasGameReference {
   static const _knobRadius = 24.0;
   static const _fireRadius = 40.0;
   static const _reloadRadius = 28.0;
+  static const _dynamiteRadius = 24.0;
   static const _pauseRadius = 20.0;
   static const _buttonGap = 14.0;
 
@@ -98,6 +99,22 @@ class TouchControls extends PositionComponent with HasGameReference {
         ),
         onPress: () => _hold(ObjectState.reload, isHeld: true),
         onRelease: () => _hold(ObjectState.reload, isHeld: false),
+      ),
+      // Over reload, inside the room the arena leaves free.
+      TouchButton(
+        'TNT',
+        radius: _dynamiteRadius,
+        fontSize: 11,
+        margin: const EdgeInsets.only(
+          right: _margin + _fireRadius - _dynamiteRadius,
+          bottom: _margin +
+              _fireRadius * 2 +
+              _buttonGap +
+              _reloadRadius * 2 +
+              _buttonGap,
+        ),
+        onPress: () => _hold(ObjectState.dynamite, isHeld: true),
+        onRelease: () => _hold(ObjectState.dynamite, isHeld: false),
       ),
       TouchButton(
         'II',
