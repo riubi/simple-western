@@ -9,9 +9,11 @@ import 'package:simple_western/config/bot_skill.dart';
 import 'package:simple_western/config/key_binding_set.dart';
 import 'package:simple_western/config/player_animation_set.dart';
 import 'package:simple_western/config/weapon.dart';
+import 'package:simple_western/effect/blast.dart';
 import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/object/common_object.dart';
+import 'package:simple_western/object/dynamite.dart';
 
 /// A computer-controlled player. It drives the same states as the keyboard.
 class Bot extends Player {
@@ -59,6 +61,10 @@ class Bot extends Player {
   /// a side to step to at random.
   static const double _levelTolerance = 1;
 
+  /// How much further than a blast reaches the bot keeps from a lit stick
+  /// of dynamite.
+  static const double _dynamiteRoom = 12;
+
   static const _movementActions = [
     ObjectState.up,
     ObjectState.left,
@@ -96,17 +102,19 @@ class Bot extends Player {
   bool _sidestepping = false;
   bool _sidestepTurned = false;
 
+  /// Whether the bot is running from a lit stick of dynamite.
+  bool _fleeing = false;
+
   Bot(PlayerAnimationSet animationSet,
       {required Iterable<Player> targets,
       BotSkill skill = BotSkill.duelist,
-      Random? random})
+      Random? random,
+      super.label})
       : _targets = targets,
         _skill = skill,
         _random = random ?? Random(),
-        super(KeyBindingSet.none(), animationSet);
-
-  @override
-  int get maxHp => _skill.hp ?? super.maxHp;
+        super(KeyBindingSet.none(), animationSet,
+            maxHp: skill.hp, carriesDynamite: false);
 
   /// How long the bot holds the trigger: until the shot of [weapon] leaves.
   static double shootingTime(Weapon weapon) =>
@@ -169,6 +177,17 @@ class Bot extends Player {
   static bool prefers(double distance, {required double targetDistance}) =>
       distance < targetDistance - _retargetMargin;
 
+  /// Whether a blast at [spot] would reach [mover], or nearly.
+  static bool isInBlastReach(Rect mover, Vector2 spot) =>
+      mover.distanceTo(spot.toOffset()) < Blast.radius + _dynamiteRoom;
+
+  /// Which ways to go to get away from a blast at [spot]: across, and up
+  /// or down, straight away from it.
+  static Set<ObjectState> awayFrom(Rect mover, Vector2 spot) => {
+        mover.center.dx < spot.x ? ObjectState.left : ObjectState.right,
+        mover.center.dy < spot.y ? ObjectState.up : ObjectState.down,
+      };
+
   /// Whether [mover], going [push], is past [obstacle], so it can turn back
   /// without walking into it again.
   static bool isPast(Rect mover, Rect obstacle, ObjectState push) =>
@@ -183,6 +202,11 @@ class Bot extends Player {
   @override
   void update(double dt) {
     if (eliminated) return;
+
+    if (_fleeDynamite()) {
+      super.update(dt);
+      return;
+    }
 
     _timeToAction -= dt;
     _timeSinceDirectionChange += dt;
@@ -223,6 +247,35 @@ class Bot extends Player {
     super.update(dt);
 
     _watchForBeingStuck(dt);
+  }
+
+  /// Runs from a lit stick of dynamite whose blast would reach the bot, as
+  /// soon as it sees the stick, which takes it as long as it takes to
+  /// think, and drops whatever it was doing. Returns whether it runs.
+  bool _fleeDynamite() {
+    final sticks = parent?.children.query<Dynamite>() ?? const <Dynamite>[];
+    if (sticks.isNotEmpty) {
+      final body = footprint;
+      for (final stick in sticks) {
+        if (stick.age >= _skill.reactionTime &&
+            isInBlastReach(body, stick.restingSpot)) {
+          _fleeing = true;
+          _dropDetour();
+          currentStates
+            ..clear()
+            ..addAll(awayFrom(body, stick.restingSpot));
+          return true;
+        }
+      }
+    }
+
+    if (_fleeing) {
+      // Safe: thinks again at once about what to do.
+      _fleeing = false;
+      currentStates.clear();
+      _thinkAgainNow();
+    }
+    return false;
   }
 
   /// Stops going up or down once on the target's line, if its skill says
@@ -453,16 +506,26 @@ class Bot extends Player {
 
   void _endDetour() {
     currentStates.remove(_detour);
+    final sidestepped = _sidestepping;
+    _dropDetour();
+    if (sidestepped) {
+      _reload();
+    } else {
+      _thinkAgainNow();
+    }
+  }
+
+  /// Gives up stepping aside or around whatever was in the way.
+  void _dropDetour() {
     _detour = null;
     _push = null;
     _obstacle = null;
-    if (_sidestepping) {
-      _sidestepping = false;
-      _reload();
-      return;
-    }
+    _sidestepping = false;
+    _sidestepTurned = false;
+  }
 
-    // Thinks again at once about where to go.
+  /// Thinks again at once about where to go.
+  void _thinkAgainNow() {
     _timeToAction = 0;
     _timeSinceDirectionChange = _directionCooldown;
   }

@@ -26,6 +26,7 @@ class NetReporter extends Component {
     // The survival's breather heals: the other screens' bars go back up too.
     _player.addHealListener(_reportHp);
     _player.onShot = _reportShot;
+    _player.onThrow = _reportThrow;
     super.onMount();
   }
 
@@ -34,6 +35,7 @@ class NetReporter extends Component {
     _player.removeDamageListener(_reportHp);
     _player.removeHealListener(_reportHp);
     _player.onShot = null;
+    _player.onThrow = null;
     super.onRemove();
   }
 
@@ -43,13 +45,17 @@ class NetReporter extends Component {
       _send(OnlineMessage.encodeShoot(
           _playerId, muzzle.x, muzzle.y, direction, seed));
 
+  void _reportThrow(Vector2 hand, Vector2 target) => _send(
+      OnlineMessage.encodeThrow(_playerId, hand.x, hand.y, target.x, target.y));
+
   @override
   void update(double dt) {
     _sinceSnapshot += dt;
     if (_sinceSnapshot >= _snapshotPeriod) {
       _sinceSnapshot = 0;
       _send(OnlineMessage.encodeSnapshot(_playerId, _player.position.x,
-          _player.position.y, _player.currentStates));
+          _player.position.y, _player.currentStates,
+          sticks: _player.sticks));
     }
   }
 }
@@ -82,9 +88,10 @@ class NetDriver extends Component {
 
   NetDriver(this._player);
 
-  void apply(OnlineMessage message) {
+  void apply(PlayerMessage message) {
     switch (message) {
-      case SnapshotMessage(:final x, :final y, :final states):
+      case SnapshotMessage(:final x, :final y, :final states, :final sticks):
+        _player.syncSticks(sticks);
         // A death on the owner's screen is authoritative: the bullet paths
         // may have diverged just enough to miss here.
         if (states.contains(ObjectState.dead) && !_player.eliminated) {
@@ -97,9 +104,12 @@ class NetDriver extends Component {
         _push(x, y);
       case ShootMessage(:final x, :final y, :final direction, :final seed):
         _player.fireShot(Vector2(x, y), direction, seed: seed);
+      // From where the owner's figure threw it, not where this one is
+      // drawn a moment behind.
+      case ThrowMessage(:final x, :final y, :final toX, :final toY):
+        _player.throwDynamite(Vector2(x, y), Vector2(toX, toY));
       case HpMessage(:final hp):
         _player.syncHp(hp);
-      default:
     }
   }
 

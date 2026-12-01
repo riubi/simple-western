@@ -56,11 +56,12 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
   /// An online match can't pause: the other players play on.
   bool pauseStopsEngine = true;
 
-  /// Restarts the finished game as it was. Null for an online guest: the
-  /// host restarts the rounds.
+  /// Restarts the game as it was, on a fresh arena, finished or not. An
+  /// online guest asks the host, who restarts the round for everyone.
   void Function()? rematch;
 
-  /// The game over menu waits for the host instead of offering a rematch.
+  /// An online guest's rematch only asks the host: its menu stays up until
+  /// the host's next round comes.
   bool waitingForHost = false;
 
   /// An online game's menus don't offer the offline games, which would
@@ -169,11 +170,11 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     _showGuideOnce();
   }
 
+  /// No guide here: it would stop this screen while the others play on.
   void _startOnline(OnlineSession session, MatchSetup setup) {
     _canPause = true;
     _closeOverlay();
     _onStartOnline(session, setup);
-    _showGuideOnce();
   }
 
   void _showGuideOnce() {
@@ -189,8 +190,11 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
       return;
     }
 
-    _canPause = true;
-    _closeOverlay();
+    // A guest's menu stays up until the host's next round comes.
+    if (!waitingForHost) {
+      _canPause = true;
+      _closeOverlay();
+    }
     again();
   }
 
@@ -211,10 +215,14 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
     _audio.playMusic(Music.intro);
   }
 
+  /// Opens [overlay], stopping the game under it, unless it is an online
+  /// match, which plays on for the others.
   void _openOverlay(String overlay) {
     game.overlays.clear();
     game.overlays.add(overlay);
-    game.pauseEngine();
+    if (pauseStopsEngine) {
+      game.pauseEngine();
+    }
   }
 
   void _closeOverlay() {
@@ -282,6 +290,7 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         audio: _audio,
         buttons: {
           'RESUME': togglePause,
+          if (rematch != null) 'REMATCH': _rematch,
           // An offline game would quietly drop the online session.
           if (!inOnlineGame) 'PLAY': () => _openOverlay(_play),
           'CONTROLS': () => _openOverlay(_guide),
@@ -296,8 +305,6 @@ class Menu extends Component with HasGameReference, KeyboardHandler {
         content: [
           if (_gameOverSubtitle != null)
             GameText(_gameOverSubtitle!, fontSize: 14),
-          if (waitingForHost)
-            const GameText('The host picks the next round.', fontSize: 14),
         ],
         buttons: {
           if (rematch != null) 'REMATCH': _rematch,

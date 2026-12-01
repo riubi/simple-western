@@ -4,6 +4,7 @@ import 'package:flame/components.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/tiled_background.dart';
 import 'package:simple_western/scene/battle.dart';
+import 'package:simple_western/config/setting.dart';
 import 'package:simple_western/scene/battle_map.dart';
 import 'package:simple_western/scene/sky.dart';
 import 'package:simple_western/scene/survival.dart';
@@ -55,15 +56,15 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
   double _slowMotionTimeLeft = 0;
 
   /// [sideReserve] is the width to keep free on both sides of the arena, for
-  /// example for on-screen controls. Without a [map], one of the desert's is
-  /// picked at random. With [survival], the right team comes in waves. A
+  /// example for on-screen controls. Without a [setting], one is picked at
+  /// random; either way, the cover is laid out at random. With [survival], the right team comes in waves. A
   /// [random] is given in an online duel, so both ends build the same match.
   Match(
     this._leftTeam,
     this._rightTeam, {
     required void Function() onFinish,
     double sideReserve = 0,
-    BattleMap? map,
+    Setting? setting,
     Survival? survival,
     Random? random,
   })  : _onFinish = onFinish,
@@ -71,12 +72,8 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
         _survival = survival,
         _random = random ?? Random(),
         _sky = Sky()..position = battlePosition,
-        _battle = Battle(
-            _leftTeam,
-            _rightTeam,
-            map ?? BattleMap.any(random ?? Random()),
-            battleSize,
-            battlePosition,
+        _battle = Battle(_leftTeam, _rightTeam,
+            _mapOf(setting, random ?? Random()), battleSize, battlePosition,
             random: random),
         super(anchor: Anchor.topCenter) {
     final players = _leftTeam.union(_rightTeam).toList();
@@ -85,6 +82,11 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
   }
 
   Battle get battle => _battle;
+
+  /// A map of [setting], or of any, laid out by [random].
+  static BattleMap _mapOf(Setting? setting, Random random) =>
+      BattleMap.generate(random,
+          setting: setting ?? Setting.any(random), size: battleSize);
 
   @override
   Future<void> onLoad() async {

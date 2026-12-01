@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/config/player_animation_set.dart';
+import 'package:simple_western/config/weapon.dart';
 import 'package:simple_western/online/match_setup.dart';
 
 /// The messages online players trade over the data channels. All of them go
@@ -12,28 +13,36 @@ sealed class OnlineMessage {
   /// the same one can connect, as the connection codes carry it (see
   /// OnlineCode). Raise it whenever a message, or the roster, comes to mean
   /// something else.
-  static const protocol = 2;
+  static const protocol = 3;
 
   static const _type = 't';
   static const _snapshot = 'u';
   static const _shoot = 'f';
+  static const _throw = 'th';
   static const _hp = 'h';
   static const _hello = 'hi';
   static const _roster = 'ro';
   static const _start = 'go';
   static const _rematch = 're';
+  static const _rematchRequest = 'rq';
   static const _spawn = 'sp';
   static const _wave = 'wv';
 
-  /// States are sorted, so the same ones encode to the same bytes.
+  /// [value] to a tenth: as close as a figure is drawn, and short.
+  static double _tenth(double value) => (value * 10).round() / 10;
+
+  /// States are sorted, so the same ones encode to the same bytes. [sticks]
+  /// are the sticks of dynamite the player has left.
   static String encodeSnapshot(
-          int player, double x, double y, Set<ObjectState> states) =>
+          int player, double x, double y, Set<ObjectState> states,
+          {int sticks = 0}) =>
       jsonEncode({
         _type: _snapshot,
         'i': player,
-        'x': (x * 10).round() / 10,
-        'y': (y * 10).round() / 10,
+        'x': _tenth(x),
+        'y': _tenth(y),
         'v': sortedStates(states),
+        'k': sticks,
       });
 
   static List<String> sortedStates(Set<ObjectState> states) =>
@@ -46,10 +55,23 @@ sealed class OnlineMessage {
       jsonEncode({
         _type: _shoot,
         'i': player,
-        'x': (x * 10).round() / 10,
-        'y': (y * 10).round() / 10,
+        'x': _tenth(x),
+        'y': _tenth(y),
         'd': direction.round(),
         's': seed,
+      });
+
+  /// A stick of dynamite leaves the hand at [x], [y] and comes down at
+  /// [toX], [toY] on the ground.
+  static String encodeThrow(
+          int player, double x, double y, double toX, double toY) =>
+      jsonEncode({
+        _type: _throw,
+        'i': player,
+        'x': _tenth(x),
+        'y': _tenth(y),
+        'tx': _tenth(toX),
+        'ty': _tenth(toY),
       });
 
   static String encodeHp(int player, int hp) =>
@@ -70,15 +92,27 @@ sealed class OnlineMessage {
   static String encodeRematch(int seed) =>
       jsonEncode({_type: _rematch, 'v': seed});
 
+  /// A guest asks the host for a rematch.
+  /// A guest asks for a round after the one [seed] laid out: a request
+  /// that comes once that round is over already is for nothing.
+  static String encodeRematchRequest(int seed) =>
+      jsonEncode({_type: _rematchRequest, 'v': seed});
+
   /// The host brings a survival bandit in: [id] is its tag in the gameplay
-  /// messages, past the roster ids.
-  static String encodeSpawn(int id, Fighter fighter, double x, double y) =>
+  /// messages, past the roster ids. It looks like [fighter], carries
+  /// [weapon] and has [hp] at full health; a gang's boss says the [phrase]
+  /// of its own as it comes in.
+  static String encodeSpawn(int id, Fighter fighter, double x, double y,
+          {required Weapon weapon, required int hp, int? phrase}) =>
       jsonEncode({
         _type: _spawn,
         'i': id,
         'f': fighter.name,
-        'x': (x * 10).round() / 10,
-        'y': (y * 10).round() / 10,
+        'x': _tenth(x),
+        'y': _tenth(y),
+        'w': weapon.name,
+        'h': hp,
+        if (phrase != null) 'p': phrase,
       });
 
   /// The survival score: the wave being fought or announced, and the bandits
@@ -101,9 +135,18 @@ sealed class OnlineMessage {
 
     switch (decoded[_type]) {
       case _snapshot:
-        final (player, x, y, values) =
-            (decoded['i'], decoded['x'], decoded['y'], decoded['v']);
-        if (player is! int || x is! num || y is! num || values is! List) {
+        final (player, x, y, values, sticks) = (
+          decoded['i'],
+          decoded['x'],
+          decoded['y'],
+          decoded['v'],
+          decoded['k']
+        );
+        if (player is! int ||
+            x is! num ||
+            y is! num ||
+            values is! List ||
+            sticks is! int) {
           return null;
         }
         final states = <ObjectState>{};
@@ -112,7 +155,8 @@ sealed class OnlineMessage {
             if (state.name == value) states.add(state);
           }
         }
-        return SnapshotMessage(player, x.toDouble(), y.toDouble(), states);
+        return SnapshotMessage(player, x.toDouble(), y.toDouble(), states,
+            sticks: sticks);
       case _shoot:
         final (player, x, y, direction) =
             (decoded['i'], decoded['x'], decoded['y'], decoded['d']);
@@ -123,6 +167,23 @@ sealed class OnlineMessage {
         return ShootMessage(
             player, x.toDouble(), y.toDouble(), direction.toDouble(),
             seed: seed is int ? seed : null);
+      case _throw:
+        final (player, x, y, toX, toY) = (
+          decoded['i'],
+          decoded['x'],
+          decoded['y'],
+          decoded['tx'],
+          decoded['ty'],
+        );
+        if (player is! int ||
+            x is! num ||
+            y is! num ||
+            toX is! num ||
+            toY is! num) {
+          return null;
+        }
+        return ThrowMessage(
+            player, x.toDouble(), y.toDouble(), toX.toDouble(), toY.toDouble());
       case _hp:
         final (player, hp) = (decoded['i'], decoded['v']);
         if (player is! int || hp is! int) return null;
@@ -147,17 +208,29 @@ sealed class OnlineMessage {
         final seed = decoded['v'];
         if (seed is! int) return null;
         return RematchMessage(seed);
+      case _rematchRequest:
+        final seed = decoded['v'];
+        if (seed is! int) return null;
+        return RematchRequestMessage(seed);
       case _spawn:
         final (id, fighterName, x, y) =
             (decoded['i'], decoded['f'], decoded['x'], decoded['y']);
-        if (id is! int || fighterName is! String || x is! num || y is! num) {
+        final (weaponName, hp, phrase) =
+            (decoded['w'], decoded['h'], decoded['p']);
+        if (id is! int ||
+            fighterName is! String ||
+            x is! num ||
+            y is! num ||
+            weaponName is! String ||
+            hp is! int ||
+            (phrase != null && phrase is! int)) {
           return null;
         }
-        final fighter = Fighter.values
-            .where((fighter) => fighter.name == fighterName)
-            .firstOrNull;
-        if (fighter == null) return null;
-        return SpawnMessage(id, fighter, x.toDouble(), y.toDouble());
+        final fighter = Fighter.values.asNameMap()[fighterName];
+        final weapon = Weapon.values.asNameMap()[weaponName];
+        if (fighter == null || weapon == null) return null;
+        return SpawnMessage(id, fighter, x.toDouble(), y.toDouble(),
+            weapon: weapon, hp: hp, phrase: phrase as int?);
       case _wave:
         final (wave, kills) = (decoded['w'], decoded['k']);
         if (wave is! int || kills is! int) return null;
@@ -167,15 +240,29 @@ sealed class OnlineMessage {
   }
 }
 
-final class SnapshotMessage extends OnlineMessage {
+/// What a player's figure does, which every screen plays out: the host
+/// relays it to the other guests, and each screen hands it to whatever
+/// drives that figure there.
+sealed class PlayerMessage extends OnlineMessage {
+  /// Whose figure it is.
+  int get player;
+}
+
+final class SnapshotMessage extends PlayerMessage {
+  @override
   final int player;
   final double x;
   final double y;
   final Set<ObjectState> states;
-  SnapshotMessage(this.player, this.x, this.y, this.states);
+
+  /// The sticks of dynamite the player has left.
+  final int sticks;
+  SnapshotMessage(this.player, this.x, this.y, this.states,
+      {required this.sticks});
 }
 
-final class ShootMessage extends OnlineMessage {
+final class ShootMessage extends PlayerMessage {
+  @override
   final int player;
   final double x;
   final double y;
@@ -188,7 +275,22 @@ final class ShootMessage extends OnlineMessage {
   ShootMessage(this.player, this.x, this.y, this.direction, {this.seed});
 }
 
-final class HpMessage extends OnlineMessage {
+final class ThrowMessage extends PlayerMessage {
+  @override
+  final int player;
+
+  /// Where the stick leaves the hand.
+  final double x;
+  final double y;
+
+  /// Where it comes down on the ground.
+  final double toX;
+  final double toY;
+  ThrowMessage(this.player, this.x, this.y, this.toX, this.toY);
+}
+
+final class HpMessage extends PlayerMessage {
+  @override
   final int player;
   final int hp;
   HpMessage(this.player, this.hp);
@@ -214,13 +316,30 @@ final class RematchMessage extends OnlineMessage {
   RematchMessage(this.seed);
 }
 
+final class RematchRequestMessage extends OnlineMessage {
+  /// The seed of the round the guest wants to leave.
+  final int seed;
+  RematchRequestMessage(this.seed);
+}
+
 final class SpawnMessage extends OnlineMessage {
   /// The bandit's tag in the gameplay messages, past the roster ids.
   final int id;
   final Fighter fighter;
   final double x;
   final double y;
-  SpawnMessage(this.id, this.fighter, this.x, this.y);
+  final Weapon weapon;
+
+  /// Hit points at full health.
+  final int hp;
+
+  /// The boss's phrase as it comes in; null for any other bandit.
+  final int? phrase;
+
+  SpawnMessage(this.id, this.fighter, this.x, this.y,
+      {required this.weapon, required this.hp, this.phrase});
+
+  bool get isBoss => phrase != null;
 }
 
 final class WaveMessage extends OnlineMessage {

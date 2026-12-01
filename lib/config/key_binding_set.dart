@@ -24,6 +24,7 @@ class KeyBindingSet {
       PhysicalKeyboardKey.keyD: ObjectState.right,
       PhysicalKeyboardKey.keyR: ObjectState.reload,
       PhysicalKeyboardKey.space: ObjectState.shoot,
+      PhysicalKeyboardKey.keyE: ObjectState.dynamite,
     });
   }
 
@@ -35,6 +36,7 @@ class KeyBindingSet {
       PhysicalKeyboardKey.arrowRight: ObjectState.right,
       PhysicalKeyboardKey.enter: ObjectState.reload,
       PhysicalKeyboardKey.shiftRight: ObjectState.shoot,
+      PhysicalKeyboardKey.slash: ObjectState.dynamite,
     });
   }
 }

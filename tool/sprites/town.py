@@ -11,6 +11,8 @@ game draws them at their own size.
 
 Writes, into assets/images/objects/, what stands along the street outside
 the arena: a lamp, a hitching rail, a horse, a wagon, a house and a shed.
+The horse comes as a sheet of its poses, facing left and, under them, right:
+standing tied, stamping, rearing and galloping.
 Like the props, each art pixel is 4 PNG pixels, drawn at half size, and
 they are lit from the left.
 
@@ -33,8 +35,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from backdrop import (  # noqa: E402
-    BACKGROUNDS, BAYER, CLEAR, GROUND_HEIGHT, GROUND_WIDTH, OBJECTS, blank, dithered, rgb,
-    save, tiled_noise)
+    BACKGROUNDS, CLEAR, GROUND_HEIGHT, GROUND_WIDTH, OBJECTS, blank, dithered, grain,
+    ground_patches, ground_putter, rgb, save, tiled_noise)
+from compose import sheet  # noqa: E402
 from pixels import read_png, write_png  # noqa: E402
 
 # --- The storefronts -------------------------------------------------------
@@ -431,18 +434,8 @@ def street_ground():
     and hoofprints between them, and bits of straw."""
     rng = random.Random(23)
     art = blank(GROUND_WIDTH, GROUND_HEIGHT, DIRT)
-
-    def put(x, y, colour):
-        art[y % GROUND_HEIGHT][x % GROUND_WIDTH] = colour
-
-    coarse, fine = tiled_noise(rng, 32), tiled_noise(rng, 16)
-    for y in range(GROUND_HEIGHT):
-        for x in range(GROUND_WIDTH):
-            n = coarse(x, y) * .8 + fine(x, y) * .2 + (BAYER[y % 4][x % 4] / 16 - .5) * .08
-            if n > .65:
-                art[y][x] = DIRT_DARK
-            elif n < .32:
-                art[y][x] = DIRT_PALE
+    put = ground_putter(art)
+    ground_patches(art, rng, DIRT_DARK, DIRT_PALE, coarseness=.8, cuts=(.65, .32))
 
     # Ruts: a groove dark on its far side and lit on its near one, wavering a
     # little, worn away here and there.
@@ -480,9 +473,7 @@ def street_ground():
         put(x, y, GRIT_LIT)
         put(x + 1, y + 1, GRIT)
 
-    for _ in range(GROUND_WIDTH * GROUND_HEIGHT // 110):
-        put(rng.randrange(GROUND_WIDTH), rng.randrange(GROUND_HEIGHT),
-            GRIT if rng.random() < .5 else DIRT_PALE)
+    grain(rng, put, 110, (GRIT, DIRT_PALE))
     return art
 
 
@@ -532,6 +523,109 @@ HORSE_ART = [
     ".......h..h.....h..h..",
     "._____________________",
 ]
+
+# The horse's frames, all on one canvas, its hooves on the ground row at
+# the bottom, in the order of the game's poses (lib/object/horse.dart):
+# standing tied, stamping, rearing and four of a gallop.
+HORSE_SIZE = (24, 22)
+
+# The head, the neck and the body at a gallop, the tail streaming back.
+_GALLOP_TOP = [
+    "...M....................",
+    "..LLM...................",
+    ".LELBM..................",
+    "LLLLBBM.................",
+    "LLb.LBBM................",
+    ".b...LBBM...............",
+    ".....LBBBMSSSS..........",
+    "......LBBRRSSRBBBBBBMMM.",
+    "......LBBBBBBBBBBBBBbM.M",
+    "......LBBBBBBBBBBBBbb...",
+    ".......bBBBBBBBBBBbb....",
+]
+
+_GALLOP_SHADOW = "...________________....."
+
+_GALLOP_LEGS = [
+    # Gathered under the belly, off the ground.
+    [
+        "........bb....bbb.......",
+        ".........bb..bb.........",
+        "..........hhh...........",
+        "........................",
+    ],
+    # The hind legs come down, the front ones folded up.
+    [
+        "......bbb.......b.b.....",
+        "......b.........b..b....",
+        "................b...b...",
+        "................h...h...",
+    ],
+    # The front legs reach down, the hind ones push off behind.
+    [
+        ".....bb.b.........bb....",
+        "....b....b..........b...",
+        "....b.....b..........b..",
+        "....h......h..........h.",
+    ],
+    # Stretched out, front and back.
+    [
+        "....bbb..........bbb....",
+        "..bb...............bb...",
+        ".b...................bb.",
+        "h......................h",
+    ],
+]
+
+HORSE_REARING = [
+    ".....M..................",
+    "....LLM.................",
+    "...LELBM................",
+    "..LLLLBBM...............",
+    "..LLb.LBBM..............",
+    "...b...LBBM.............",
+    ".......LBBBM............",
+    "......bLBBBBM...........",
+    ".....b.LBBBBBSS.........",
+    "....bb.bLBBBRRSSS.......",
+    "...b...b.LBBBBRRSB......",
+    "...h...h..bBBBBBBBB.....",
+    "...........bBBBBBBBB....",
+    "............bBBBBBBBbM..",
+    ".............bBBBBbbbM..",
+    ".............bbBBbbb.M..",
+    ".............bb..bb..M..",
+    ".............b....b..M..",
+    "............b.....b.....",
+    "............b....b......",
+    "............h....h......",
+    "..........__________....",
+]
+
+
+def horse_frames():
+    """The horse's poses on canvases of one size, bottoms lined up."""
+    width, height = HORSE_SIZE
+    standing = [line.ljust(width, '.') for line in HORSE_ART]
+    stamping = standing[:11] + [
+        ".......bb.bb....bb.b.M..",
+        ".......b...b....b..b....",
+        ".......b........b..b....",
+        ".......h........h..h....",
+    ] + standing[15:]
+    gallop = [_GALLOP_TOP + legs + [_GALLOP_SHADOW] for legs in _GALLOP_LEGS]
+    frames = [standing, stamping, HORSE_REARING] + gallop
+    for frame in frames:
+        assert all(len(line) == width for line in frame), frame
+        assert len(frame) <= height, frame
+    return [['.' * width] * (height - len(frame)) + frame for frame in frames]
+
+
+def horse_sheet():
+    """The horse's frames side by side, facing left, and under them the same
+    frames facing right, so its shadow turns with it."""
+    frames = [from_text(frame, HORSE) for frame in horse_frames()]
+    return sheet(frames) + sheet([[row[::-1] for row in frame] for frame in frames])
 
 
 class Prop:
@@ -674,7 +768,7 @@ def decorations():
         'lamp': lamp(),
         'rail': rail(),
         'wagon': wagon(),
-        'horse': from_text(HORSE_ART, HORSE),
+        'horse': horse_sheet(),
         'house': house(44, 38, 1, True),
         'shed': house(32, 30, 5, False),
     }
