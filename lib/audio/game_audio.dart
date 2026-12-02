@@ -13,12 +13,25 @@ enum Sound {
   reload('gun-reload.mp3', .45),
   emptyClip('gun-empty-clip.mp3', .55),
   death('man-death.mp3', .9),
-  explosion('explosion.mp3', .9);
+  explosion('explosion.mp3', .9),
+  ricochet('ricochet.mp3', .25, takes: 10),
+  glass('glass.mp3', .6),
+  whistle('whistle.mp3', .7);
 
-  const Sound(this.file, this.volume);
+  const Sound(this.file, this.volume, {this.takes = 1});
 
   final String file;
   final double volume;
+
+  /// How many takes of the sound there are, one picked at random each time
+  /// it plays: with more than one, [file] numbered from 1, as
+  /// ricochet-1.mp3.
+  final int takes;
+
+  /// The files of the sound's takes.
+  List<String> get files => takes == 1
+      ? [file]
+      : [for (var i = 1; i <= takes; i++) file.replaceFirst('.mp3', '-$i.mp3')];
 
   /// The revolver's shot samples. The last one is the main shot sound.
   static const shots = [shot1, shot2, shot3, shot4];
@@ -55,17 +68,22 @@ class GameAudio {
   /// Never throws: the game runs silently if audio is unavailable. Effects
   /// requested before this completes are skipped.
   Future<void> preload() => _backend.preload(
-        effects: [for (final sound in Sound.values) sound.file],
+        effects: [for (final sound in Sound.values) ...sound.files],
         music: [for (final track in Music.values) track.file],
       );
 
-  /// Plays [sound], quieter with [volume] as a share of its own.
+  /// Plays [sound], one of its takes, quieter with [volume] as a share of
+  /// its own.
   void play(Sound sound, {double volume = 1}) {
     if (!_soundEnabled) {
       return;
     }
 
-    _backend.playEffect(sound.file, sound.volume * volume);
+    final file = sound.takes == 1
+        ? sound.file
+        : sound.file
+            .replaceFirst('.mp3', '-${_random.nextInt(sound.takes) + 1}.mp3');
+    _backend.playEffect(file, sound.volume * volume);
   }
 
   /// One of a shot's [samples]: mostly the last, the main one, sometimes

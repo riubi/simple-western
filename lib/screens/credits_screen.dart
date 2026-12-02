@@ -133,6 +133,8 @@ class _CreditsScreenState extends State<CreditsScreen>
                   Ornament(),
                   SizedBox(height: 10),
                   GameText('MADE WITH FLUTTER & FLAME', fontSize: _noteSize),
+                  GameText('RICOCHETS BY GRANT EVANS, SOUNDBIBLE.COM',
+                      fontSize: _noteSize),
                   GameText('THANKS FOR PLAYING!',
                       isTitle: true, fontSize: _headingSize),
                   SizedBox(height: 4),

@@ -30,6 +30,7 @@ abstract final class PixelEffects {
   static const _ash = Color(0xFF6E625A);
   static const _heat = Color(0xFFFFE9B0);
   static const _sand = Color(0xFFFBE3AE);
+  static const _glassShard = Color(0xFFD8ECF0);
 
   /// Ground seen from above at a slant: what flies out across it covers
   /// less height than width.
@@ -90,6 +91,38 @@ abstract final class PixelEffects {
             speed: Vector2(
                 -direction * _random.between(15, 60), _random.between(-50, 10)),
             acceleration: Vector2(0, 160),
+          ),
+      ]);
+
+  /// Sparks struck off stone or iron by a bullet flying in [direction]:
+  /// flung back and up, falling as they fade.
+  static Component sparks(Vector2 at, double direction,
+          {required int priority}) =>
+      _burst(at, priority, [
+        _pixel(_flashCore, size: 2, lifespan: .05, fade: false),
+        for (var i = 0; i < 6; i++)
+          _pixel(
+            _flashSparks[i % _flashSparks.length],
+            lifespan: _random.between(.1, .25),
+            speed: Vector2(-direction * _random.between(30, 110),
+                _random.between(-90, 20)),
+            acceleration: Vector2(0, 260),
+          ),
+      ]);
+
+  /// A lamp's glass broken by a bullet flying in [direction]: a flash, and
+  /// shards glinting as they fall.
+  static Component glass(Vector2 at, double direction,
+          {required int priority}) =>
+      _burst(at, priority, [
+        _pixel(_flashCore, size: 3, lifespan: .06, fade: false),
+        for (var i = 0; i < 8; i++)
+          _pixel(
+            i.isEven ? _glassShard : _flashSparks[0],
+            lifespan: _random.between(.25, .45),
+            speed: Vector2(
+                direction * _random.between(-30, 60), _random.between(-60, 10)),
+            acceleration: Vector2(0, 280),
           ),
       ]);
 
@@ -186,6 +219,23 @@ abstract final class PixelEffects {
           lifespan: _random.between(.3, .5),
           speed: Vector2(_random.between(-6, 6), _random.between(-18, -10)),
         ),
+      ]);
+
+  /// A puff of steam and smoke from a locomotive's stack at [at], rising
+  /// and spreading as it fades: a big one as it runs, a wisp as it stands.
+  static Component steam(Vector2 at,
+          {required int priority, bool heavy = true}) =>
+      _burst(at, priority, [
+        for (var i = 0; i < (heavy ? 4 : 2); i++)
+          _pixel(
+            i.isEven ? _smoke : _ash,
+            size: heavy ? 4 : 3,
+            grow: 2.5,
+            lifespan: _random.between(.6, 1.1),
+            position: Vector2(_random.between(-2, 2), 0),
+            speed: Vector2(_random.between(-12, 12), _random.between(-50, -25)),
+            acceleration: Vector2(0, 18),
+          ),
       ]);
 
   /// A few streaks of sand blown right past [at], as by the gust that rolls

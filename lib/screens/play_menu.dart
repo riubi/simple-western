@@ -12,7 +12,8 @@ import 'package:simple_western/screens/widgets/roster_panel.dart';
 /// The local game setup: every local game is put together here, the same
 /// way the online host gathers its roster. A duel edits both teams freely;
 /// a survival gathers everyone, bots included, in one team, and the bandits
-/// come in waves.
+/// come in waves; a night fight puts the people in one team, against
+/// bots.
 class PlayMenu extends StatefulWidget {
   /// The slot the game is set up from; it can't be removed.
   static const _starterId = 0;
@@ -52,6 +53,9 @@ class _PlayMenuState extends State<PlayMenu> {
     ],
   );
 
+  /// The modes in the order the switch goes through them.
+  static const _modes = MatchMode.values;
+
   bool get _survival => _setup.survival;
 
   int get _humans => _setup.roster
@@ -70,7 +74,7 @@ class _PlayMenuState extends State<PlayMenu> {
       title: 'PLAY',
       audio: widget.audio,
       content: [
-        ModeSwitch(survival: _survival, onToggle: _toggleMode),
+        ModeSwitch(mode: _setup.mode, onStep: _stepMode),
         const SizedBox(height: 16),
         RosterPanel(
           roster: _setup.roster,
@@ -84,12 +88,15 @@ class _PlayMenuState extends State<PlayMenu> {
               _survival ? null : (id) => _edit((s) => s.movedToOtherTeam(id)),
           onRemove: (id) => _edit((s) => s.removed(id)),
           canRemove: (entry) => entry.id != PlayMenu._starterId,
+          canMove: (entry) =>
+              !_setup.night || entry.driver == MatchSetup.botDriver,
         ),
       ],
       buttonAxis: Axis.horizontal,
       buttons: {
-        if (_canAddHuman && !_setup.isFull) 'ADD 2P': _addSecondPlayer,
-        if (!_setup.isFull) 'ADD BOT': _addBot,
+        if (_canAddHuman && _setup.hasRoomFor(MatchSetup.hostDriver))
+          'ADD 2P': _addSecondPlayer,
+        if (_setup.hasRoomFor(MatchSetup.botDriver)) 'ADD BOT': _addBot,
         if (_canStart) 'START': _start,
         'BACK': widget.onBack,
       },
@@ -100,8 +107,8 @@ class _PlayMenuState extends State<PlayMenu> {
 
   void _start() => widget.onStart(_setup);
 
-  void _toggleMode() =>
-      _edit((setup) => setup.survival ? setup.toDuel() : setup.toSurvival());
+  void _stepMode(int step) => _edit((setup) =>
+      setup.to(_modes[(_modes.indexOf(setup.mode) + step) % _modes.length]));
 
   void _addSecondPlayer() =>
       _edit((s) => s.added(MatchSetup.hostDriver, team: _survival ? 0 : null));

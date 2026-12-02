@@ -59,6 +59,11 @@ class RosterEntry {
   }
 }
 
+/// What kind of match is fought: a duel, the last team standing winning;
+/// a survival, everyone together against waves of bandits; or a night
+/// fight, the people on one side against bots they see only in the light.
+enum MatchMode { duel, survival, night }
+
 /// The setup a match starts from: the fighters of both teams, who drives
 /// each, and the seed both ends build the same arena from.
 class MatchSetup {
@@ -74,11 +79,18 @@ class MatchSetup {
   final int seed;
   final List<RosterEntry> roster;
 
-  /// A survival puts everyone in one team; the bandits come in waves.
-  final bool survival;
+  final MatchMode mode;
 
   const MatchSetup(
-      {required this.seed, required this.roster, this.survival = false});
+      {required this.seed, required this.roster, this.mode = MatchMode.duel});
+
+  /// A survival puts everyone in one team; the bandits come in waves.
+  bool get survival => mode == MatchMode.survival;
+
+  /// A night fight puts the people in the left team, against bots: two
+  /// people on opposite sides of one screen would see what the other
+  /// can't.
+  bool get night => mode == MatchMode.night;
 
   /// The team [entry] fights in: a survival puts everyone in the left one,
   /// against the bandits.
@@ -115,20 +127,26 @@ class MatchSetup {
       ? 0
       : roster.map((e) => e.id).reduce((a, b) => a > b ? a : b) + 1;
 
+  /// Whether a fighter for [driver] fits: at night people only fit in the
+  /// left team.
+  bool hasRoomFor(String driver) =>
+      night && driver != botDriver ? fightersIn(0) < maxPerTeam : !isFull;
+
   /// Adds a fighter for [driver] to the smaller team, or to the other one
-  /// when it is full.
+  /// when it is full. At night a person joins the left team and a bot the
+  /// right one, unless it is full.
   MatchSetup added(String driver, {int? team}) {
-    if (isFull) {
+    if (!hasRoomFor(driver)) {
       return this;
     }
 
-    var target = team ?? smallerTeam;
+    var target = team ?? (night ? (driver == botDriver ? 1 : 0) : smallerTeam);
     if (fightersIn(target) >= maxPerTeam) {
       target = 1 - target;
     }
     return MatchSetup(
       seed: seed,
-      survival: survival,
+      mode: mode,
       roster: [
         ...roster,
         RosterEntry(
@@ -143,7 +161,7 @@ class MatchSetup {
 
   MatchSetup removed(int id) => MatchSetup(
         seed: seed,
-        survival: survival,
+        mode: mode,
         roster: [
           for (final entry in roster)
             if (entry.id != id) entry
@@ -165,17 +183,20 @@ class MatchSetup {
   MatchSetup _edited(int id, RosterEntry Function(RosterEntry) change) =>
       MatchSetup(
         seed: seed,
-        survival: survival,
+        mode: mode,
         roster: [
           for (final entry in roster)
             if (entry.id == id) change(entry) else entry,
         ],
       );
 
-  /// Moves the fighter [id] to the other team, unless that one is full.
+  /// Moves the fighter [id] to the other team, unless that one is full or,
+  /// at night, it is a person's.
   MatchSetup movedToOtherTeam(int id) {
     final entry = roster.where((entry) => entry.id == id).firstOrNull;
-    if (entry == null || fightersIn(1 - entry.team) >= maxPerTeam) {
+    if (entry == null ||
+        fightersIn(1 - entry.team) >= maxPerTeam ||
+        (night && entry.driver != botDriver)) {
       return this;
     }
     return movedToTeam(id, 1 - entry.team);
@@ -185,7 +206,14 @@ class MatchSetup {
       _edited(id, (entry) => entry.copyWith(team: team));
 
   MatchSetup withSeed(int seed) =>
-      MatchSetup(seed: seed, roster: roster, survival: survival);
+      MatchSetup(seed: seed, roster: roster, mode: mode);
+
+  /// The same fighters set up for a match of [mode], as far as they fit.
+  MatchSetup to(MatchMode mode) => switch (mode) {
+        MatchMode.duel => toDuel(),
+        MatchMode.survival => toSurvival(),
+        MatchMode.night => toNight(),
+      };
 
   /// Everyone in one team, trimmed to what the arena holds: the people
   /// first, then the bots. Unchanged when the people alone don't fit.
@@ -200,7 +228,7 @@ class MatchSetup {
     }
     return MatchSetup(
       seed: seed,
-      survival: true,
+      mode: MatchMode.survival,
       roster: [...humans, ...bots.take(maxPerTeam - humans.length)],
     );
   }
@@ -211,15 +239,42 @@ class MatchSetup {
     return next.fightersIn(1) == 0 ? next.added(botDriver) : next;
   }
 
+  /// The people in the left team and the bots against them in the right,
+  /// but for those it has no room for, who fight alongside the people.
+  /// Unchanged when the people alone don't fit; a right team no bot is on
+  /// gets one.
+  MatchSetup toNight() {
+    final people = [
+      for (final entry in roster)
+        if (entry.driver != botDriver) entry.copyWith(team: 0),
+    ];
+    if (people.length > maxPerTeam) {
+      return this;
+    }
+    final placed = [...people];
+    for (final bot in roster.where((entry) => entry.driver == botDriver)) {
+      final against = placed.where((entry) => entry.team == 1).length;
+      final team = against < maxPerTeam ? 1 : 0;
+      if (placed.where((entry) => entry.team == team).length < maxPerTeam) {
+        placed.add(bot.copyWith(team: team));
+      }
+    }
+    final next = MatchSetup(seed: seed, roster: placed, mode: MatchMode.night);
+    return next.fightersIn(1) == 0 ? next.added(botDriver) : next;
+  }
+
+  /// A peer from before the night fights tells a survival by its flag.
   Map<String, dynamic> toJson() => {
         'seed': seed,
         'sv': survival,
+        'm': mode.name,
         'r': [for (final entry in roster) entry.toJson()],
       };
 
   factory MatchSetup.fromJson(Map<String, dynamic> json) => MatchSetup(
         seed: (json['seed'] as num).toInt(),
-        survival: json['sv'] == true,
+        mode: MatchMode.values.asNameMap()[json['m']] ??
+            (json['sv'] == true ? MatchMode.survival : MatchMode.duel),
         roster: [
           for (final entry in json['r'] as List)
             RosterEntry.fromJson((entry as Map).cast<String, dynamic>()),

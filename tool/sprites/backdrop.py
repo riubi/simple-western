@@ -137,6 +137,36 @@ def sun():
     return art
 
 
+MOON_RADIUS = 8
+MOON = rgb('F4EBD0')
+MOON_SHADE = rgb('D8CDB0')
+MOON_CRATER = rgb('C2B69A')
+MOON_HALO = rgb('F4EBD0', 40)
+
+
+def moon():
+    """The full moon over a night fight: pale, its seas a shade darker, in
+    a faint halo."""
+    reach = MOON_RADIUS + 3
+    size = reach * 2 + 1
+    art = blank(size, size)
+    craters = [(-3, -2, 2.2), (2, 1, 2.6), (-1, 4, 1.4), (4, -4, 1.2)]
+    for y in range(size):
+        for x in range(size):
+            dx, dy = x - reach, y - reach
+            distance = math.hypot(dx, dy)
+            if distance <= MOON_RADIUS + .3:
+                colour = MOON
+                if any(math.hypot(dx - cx, dy - cy) <= r for cx, cy, r in craters):
+                    colour = MOON_CRATER
+                elif dx + dy > MOON_RADIUS * .9 or distance > MOON_RADIUS - .8:
+                    colour = MOON_SHADE
+                art[y][x] = colour
+            elif distance <= reach and dithered(x, y, 1 - (distance - MOON_RADIUS) / 3):
+                art[y][x] = MOON_HALO
+    return art
+
+
 CLOUD_TOP = rgb('D27F86')
 CLOUD_BODY = rgb('EFA48A')
 CLOUD_GLOW = rgb('F8BE95')
@@ -612,6 +642,7 @@ def main():
     save(BACKGROUNDS, 'horizon', horizon())
     save(BACKGROUNDS, 'ground', ground())
     save(OBJECTS, 'sun', sun())
+    save(OBJECTS, 'moon', moon())
     save(OBJECTS, 'vulture', vulture())
     for number, (width, bumps) in enumerate(CLOUDS, start=1):
         save(OBJECTS, f'cloud{number}', cloud(number, width, bumps))

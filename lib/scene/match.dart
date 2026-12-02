@@ -57,8 +57,10 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
 
   /// [sideReserve] is the width to keep free on both sides of the arena, for
   /// example for on-screen controls. Without a [setting], one is picked at
-  /// random; either way, the cover is laid out at random. With [survival], the right team comes in waves. A
-  /// [random] is given in an online duel, so both ends build the same match.
+  /// random; either way, the cover is laid out at random. With [survival],
+  /// the right team comes in waves. A [random] is given in an online duel,
+  /// so both ends build the same match. At [night] it is dark but for the
+  /// lamps.
   Match(
     this._leftTeam,
     this._rightTeam, {
@@ -67,13 +69,18 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
     Setting? setting,
     Survival? survival,
     Random? random,
+    bool night = false,
   })  : _onFinish = onFinish,
         _sideReserve = sideReserve,
         _survival = survival,
         _random = random ?? Random(),
-        _sky = Sky()..position = battlePosition,
-        _battle = Battle(_leftTeam, _rightTeam,
-            _mapOf(setting, random ?? Random()), battleSize, battlePosition,
+        _sky = Sky(night: night)..position = battlePosition,
+        _battle = Battle(
+            _leftTeam,
+            _rightTeam,
+            _mapOf(setting, random ?? Random(), night: night),
+            battleSize,
+            battlePosition,
             random: random),
         super(anchor: Anchor.topCenter) {
     final players = _leftTeam.union(_rightTeam).toList();
@@ -83,10 +90,14 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
 
   Battle get battle => _battle;
 
-  /// A map of [setting], or of any, laid out by [random].
-  static BattleMap _mapOf(Setting? setting, Random random) =>
+  /// A map of [setting], or of any, laid out by [random], by day or at
+  /// [night].
+  static BattleMap _mapOf(Setting? setting, Random random,
+          {required bool night}) =>
       BattleMap.generate(random,
-          setting: setting ?? Setting.any(random), size: battleSize);
+          setting: setting ?? Setting.any(random),
+          size: battleSize,
+          night: night);
 
   @override
   Future<void> onLoad() async {

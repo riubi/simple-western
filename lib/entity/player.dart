@@ -23,6 +23,7 @@ import 'package:simple_western/entity/player_animation.dart';
 import 'package:simple_western/game_app.dart';
 import 'package:simple_western/interface/floating_text.dart';
 import 'package:simple_western/object/dynamite.dart';
+import 'package:simple_western/scene/darkness.dart';
 
 class Player extends PositionComponent
     with
@@ -136,6 +137,22 @@ class Player extends PositionComponent
   /// Hit points at full health: as many as a person has, unless given.
   final int _fullHp;
 
+  /// How long since the player last fired: at night its muzzle flash
+  /// shows where it is for a moment.
+  double sinceShot = double.infinity;
+
+  /// How much of the fighter shows at night: one of the other side fades
+  /// out of sight in the dark.
+  late final NightFade nightFade =
+      NightFade(Rect.fromLTRB(0, 0, size.x, size.y).inflate(drawnRoom));
+
+  /// How far round the fighter its figure, shadow and bars are drawn.
+  static const drawnRoom = 64.0;
+
+  /// How far a muzzle flash lights up the night, and for how long.
+  static const _muzzleLightReach = 72.0;
+  static const _muzzleLightTime = .16;
+
   /// [animationSet] says what the player looks like, which gun it carries
   /// and for which team. [maxHp] makes it tougher or weaker than a person.
   Player(KeyBindingSet keySet, PlayerAnimationSet animationSet,
@@ -170,8 +187,15 @@ class Player extends PositionComponent
   @override
   bool get isExternallyDriven => isRemote;
 
+  /// Whether the computer plays this fighter on its own.
+  bool get isBot => false;
+
+  /// Whether someone plays this fighter on this screen.
+  bool get isLocalPerson => !isRemote && !isBot;
+
   @override
   Future<void> onLoad() async {
+    decorator.addLast(nightFade);
     await addAll([animation, hitBox]);
     await super.onLoad();
   }
@@ -183,6 +207,7 @@ class Player extends PositionComponent
       _stopReloadingWhenFull();
     }
     _watchThrowKey();
+    sinceShot += dt;
 
     super.update(dt);
   }
@@ -370,13 +395,17 @@ class Player extends PositionComponent
 
     _addToArena(PixelEffects.muzzleFlash(muzzle, direction,
         priority: priority + 1, heavy: weapon.pellets.length > 1));
+    sinceShot = 0;
+    Darkness.flash(parent, muzzle.toOffset(),
+        radius: _muzzleLightReach, time: _muzzleLightTime);
     final groundY = muzzle.y - weapon.muzzle.height + size.y;
-    for (final drift in weapon.pellets) {
+    for (final (i, drift) in weapon.pellets.indexed) {
       _addToArena(Bullet(direction,
           shooter: this,
           groundY: groundY,
           distance: weapon.rollDistance(distances),
-          drift: drift)
+          drift: drift,
+          luck: shot + i)
         ..position = Vector2(muzzle.x, muzzle.y - Bullet.thickness / 2));
     }
 

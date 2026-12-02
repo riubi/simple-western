@@ -1,9 +1,13 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_western/behavioral/ironclad.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
+import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/entity/bullet.dart';
+import 'package:simple_western/object/common_object.dart';
 
 void main() {
   const player = Rect.fromLTWH(300, 100, 21, 27);
@@ -43,4 +47,67 @@ void main() {
     pellet.update(.125);
     expect(pellet.priority, Prioritized.topPriority + 115);
   });
+
+  group('ricochet', () {
+    const rock = Rect.fromLTWH(400, 100, 30, 24);
+
+    ({double drift, double distance})? bounce(int luck,
+            {double at = 105, double left = 300}) =>
+        Bullet.ricochet(Random(luck), struck: rock, at: at, distanceLeft: left);
+
+    test('glances off stone and iron only', () {
+      expect(
+          Bullet.glancesOff(
+              CommonObject(Vector2.zero(), CommonObjectAsset.rock)),
+          isTrue);
+      expect(
+          Bullet.glancesOff(
+              CommonObject(Vector2.zero(), CommonObjectAsset.tombstone)),
+          isTrue);
+      expect(
+          Bullet.glancesOff(
+              CommonObject(Vector2.zero(), CommonObjectAsset.tree)),
+          isFalse);
+      expect(
+          Bullet.glancesOff(
+              CommonObject(Vector2.zero(), CommonObjectAsset.barrel)),
+          isFalse);
+      expect(Bullet.glancesOff(_Iron()), isTrue);
+      expect(Bullet.glancesOff(PositionComponent()), isFalse);
+    });
+
+    test('rolls the same for the same luck, as on every screen', () {
+      for (var luck = 0; luck < 20; luck++) {
+        expect(bounce(luck), bounce(luck));
+      }
+    });
+
+    test('glances off about half the time', () {
+      final glanced = [
+        for (var luck = 0; luck < 400; luck++)
+          if (bounce(luck) != null) luck
+      ];
+      expect(glanced.length, inInclusiveRange(150, 250));
+    });
+
+    test('flies off away from the middle of what it struck, and not far', () {
+      for (var luck = 0; luck < 100; luck++) {
+        final high = bounce(luck, at: 104);
+        final low = bounce(luck, at: 120);
+        if (high == null || low == null) {
+          continue;
+        }
+        expect(high.drift, lessThan(0));
+        expect(low.drift, greaterThan(0));
+        expect(high.distance, 150);
+      }
+      for (var luck = 0; luck < 100; luck++) {
+        expect(
+            bounce(luck, left: 1000)?.distance ?? 180, lessThanOrEqualTo(180));
+        expect(bounce(luck, left: 60), isNull);
+      }
+    });
+  });
 }
+
+class _Iron extends PositionComponent with Ironclad {}

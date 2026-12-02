@@ -54,6 +54,9 @@ class RosterPanel extends StatelessWidget {
   /// Which entries may be removed; the host can't drop itself, for one.
   final bool Function(RosterEntry entry)? canRemove;
 
+  /// Which entries may change team; at night people stay in theirs.
+  final bool Function(RosterEntry entry)? canMove;
+
   const RosterPanel({
     required this.roster,
     required this.myDriver,
@@ -64,6 +67,7 @@ class RosterPanel extends StatelessWidget {
     this.onMoveTeam,
     this.onRemove,
     this.canRemove,
+    this.canMove,
     super.key,
   });
 
@@ -161,7 +165,7 @@ class RosterPanel extends StatelessWidget {
               ],
             ),
           ),
-          if (moveTeam != null)
+          if (moveTeam != null && (canMove?.call(entry) ?? true))
             CardAction('<->', onTap: () => moveTeam(entry.id)),
           if (remove != null && (canRemove?.call(entry) ?? true))
             CardAction('X', onTap: () => remove(entry.id)),

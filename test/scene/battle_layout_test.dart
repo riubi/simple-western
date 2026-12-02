@@ -8,6 +8,8 @@ import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/config/railway.dart';
+import 'package:simple_western/config/team.dart';
 import 'package:simple_western/config/setting.dart';
 import 'package:simple_western/effect/blast.dart';
 import 'package:simple_western/entity/player.dart';
@@ -154,6 +156,53 @@ void main() {
         }
       });
 
+      test('keeps the cover off the rails, with room to walk by', () {
+        final rails = setting.railway?.bandIn(size);
+        if (rails == null) {
+          return;
+        }
+        for (final (seed, map) in maps.indexed) {
+          for (final piece in footprints(map)) {
+            expect(
+                piece.inflate(Player.standingSize.y).overlaps(rails), isFalse,
+                reason: 'seed $seed, $piece');
+          }
+        }
+      });
+
+      test('at night lights lamps in twins, the cover as by day', () {
+        for (var seed = 0; seed < 40; seed++) {
+          final day = mapOf(setting, seed);
+          final night = BattleMap.generate(Random(seed),
+              setting: setting, size: size, night: true);
+          expect(day.lamps, isEmpty);
+          expect(day.night, isFalse);
+          expect(night.night, isTrue);
+          expect(
+              [for (final (kind, spot) in night.cover) (kind, spot.x, spot.y)],
+              [for (final (kind, spot) in day.cover) (kind, spot.x, spot.y)]);
+          expect(night.timetable, day.timetable);
+
+          expect(night.lamps.length, isIn([2, 4]), reason: 'seed $seed');
+          final left = night.lamps.where((lamp) => lamp.x < width / 2);
+          expect(left.length * 2, night.lamps.length, reason: 'seed $seed');
+          final rails = setting.railway?.bandIn(size);
+          for (final lamp in night.lamps) {
+            final ground = setting.lamp.footprintAt(lamp);
+            for (final piece in footprints(night)) {
+              expect(ground.overlaps(piece), isFalse, reason: 'seed $seed');
+            }
+            for (final start in starts) {
+              expect(ground.overlaps(start.inflate(Battle.teamMargin)), isFalse,
+                  reason: 'seed $seed');
+            }
+            if (rails != null) {
+              expect(ground.overlaps(rails), isFalse, reason: 'seed $seed');
+            }
+          }
+        }
+      });
+
       test('never lays out a mirror image', () {
         for (final (seed, map) in maps.indexed) {
           final mirrored = map.cover.every((piece) {
@@ -203,6 +252,33 @@ void main() {
     expect(Setting.desert.street, isNull);
     expect(Setting.desert.outside, isNot(contains(CommonObjectAsset.trough)));
     expect(Setting.desert.outside, isNot(contains(CommonObjectAsset.well)));
+  });
+
+  test('only the station has a railroad', () {
+    expect(Setting.station.railway, Railway.railroad);
+    expect([for (final setting in Setting.values) setting.railway].nonNulls,
+        hasLength(1));
+
+    // The railroad runs between the rows the first teammates start on and
+    // where the third one does, clear of the first two.
+    final railroad = Railway.railroad.bandIn(size);
+    for (final team in Team.values) {
+      for (final row in [0, 1]) {
+        final start = Battle.startOf(width, team: team, row: row);
+        expect(start.overlaps(railroad), isFalse, reason: '$team $row');
+      }
+    }
+    expect(railroad.left, lessThanOrEqualTo(0));
+    expect(railroad.right, greaterThanOrEqualTo(width));
+  });
+
+  test('the station keeps the props by the walls off the rails', () {
+    final rails = Railway.railroad.bandIn(size).inflate(20);
+    for (final (kind, out, y) in Setting.station.frame) {
+      final rows = Rect.fromLTWH(0, y, 1, kind.hitbox.$2);
+      expect(out < 200 && rows.overlaps(rails), isFalse,
+          reason: '$kind at $out, $y');
+    }
   });
 
   test('the town keeps the way in from the sides open', () {

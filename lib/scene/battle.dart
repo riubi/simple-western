@@ -6,6 +6,7 @@ import 'package:simple_western/behavioral/borderable.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/config/railway.dart';
 import 'package:simple_western/config/team.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
@@ -17,13 +18,18 @@ import 'package:simple_western/object/crow.dart';
 import 'package:simple_western/object/explosive_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
 import 'package:simple_western/object/horse.dart';
+import 'package:simple_western/object/lantern.dart';
+import 'package:simple_western/object/railroad.dart';
+import 'package:simple_western/object/rails.dart';
 import 'package:simple_western/object/scenery.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/scene/battle_map.dart';
+import 'package:simple_western/scene/darkness.dart';
+import 'package:simple_western/scene/sky.dart';
 import 'package:simple_western/scene/wind.dart';
 
-/// The arena: its borders, the cover, the plants, the crows, the wind and
-/// the players.
+/// The arena: its borders, the cover, the plants, the crows, the wind, the
+/// rails and what runs on them, and the players.
 class Battle extends PositionComponent with Borderable {
   static const _firstRow = 80.0;
   static const _rowStep = 40.0;
@@ -96,6 +102,9 @@ class Battle extends PositionComponent with Borderable {
 
   BattleMap get map => _map;
 
+  /// The ground the setting's rails take, if it has any.
+  late final Rect? _rails = _map.setting.railway?.bandIn(size);
+
   /// Where the player in [row] of [team] stands at the start, in an arena
   /// [width] wide.
   static Rect startOf(double width, {required Team team, required int row}) {
@@ -127,12 +136,17 @@ class Battle extends PositionComponent with Borderable {
     }
     final cover = [for (final (_, _, piece) in _cover) piece!];
     final plants = _plantsAround(cover).toList();
-    _props.addAll([...cover, ...plants]);
+    final lamps = [
+      for (final spot in _map.lamps) Lantern(spot.clone(), _map.setting.lamp),
+    ];
+    _props.addAll([...cover, ...plants, ...lamps]);
 
     await addAll([
+      ..._railway(),
       ..._decalsAround(cover),
       ...cover,
       ...plants,
+      ...lamps,
       ..._sceneryOutside(Team.left),
       ..._sceneryOutside(Team.right),
       ..._crowsAround(cover),
@@ -140,6 +154,8 @@ class Battle extends PositionComponent with Borderable {
       ..._leftTeam,
       ..._rightTeam,
       OutsideShade(size, priority: _shadePriority),
+      if (_map.night)
+        Darkness(moon: Offset(size.x / 2 + Sky.moonAt.x, Sky.moonAt.y)),
     ]);
 
     await super.onLoad();
@@ -147,6 +163,20 @@ class Battle extends PositionComponent with Borderable {
 
   /// Both teams' fighters.
   Iterable<Player> get _everyone => _leftTeam.followedBy(_rightTeam);
+
+  /// The setting's rails, if it has any, and what runs on them, coming and
+  /// going as the map's timetable says.
+  Iterable<Component> _railway() sync* {
+    final rails = _rails;
+    if (rails == null) {
+      return;
+    }
+    switch (_map.setting.railway!) {
+      case Railway.railroad:
+        yield Rails(rails);
+        yield Railroad(band: rails, width: size.x, seed: _map.timetable);
+    }
+  }
 
   @override
   void update(double dt) {
@@ -282,6 +312,8 @@ class Battle extends PositionComponent with Borderable {
         piece.asset.footprintAt(piece.position).inflate(_plantMargin),
       for (final player in _everyone)
         (player.position.toOffset() & player.size.toSize()).inflate(teamMargin),
+      if (_rails case final rails?) rails.inflate(_plantMargin),
+      for (final lamp in _lampGrounds) lamp.inflate(_plantMargin),
     ];
     var placed = 0;
 
@@ -311,6 +343,8 @@ class Battle extends PositionComponent with Borderable {
     final taken = [
       for (final piece in cover)
         piece.asset.footprintAt(piece.position).inflate(_decalMargin),
+      if (_rails case final rails?) rails.inflate(_decalMargin),
+      for (final lamp in _lampGrounds) lamp.inflate(_decalMargin),
     ];
     var placed = 0;
 
@@ -338,6 +372,7 @@ class Battle extends PositionComponent with Borderable {
   Iterable<Crow> _crowsAround(List<CommonObject> cover) sync* {
     final taken = _crowRoomAround([
       for (final piece in cover) piece.asset.footprintAt(piece.position),
+      ..._lampGrounds,
     ]);
     for (final spot in _freeSpots(_flocks, taken, _random)) {
       final crows = 1 + _random.nextInt(_flockSize);
@@ -355,12 +390,18 @@ class Battle extends PositionComponent with Borderable {
     }
   }
 
+  /// The ground the lamps lit about the arena at night stand on.
+  Iterable<Rect> get _lampGrounds => [
+        for (final spot in _map.lamps) _map.setting.lamp.footprintAt(spot),
+      ];
+
   /// What crows keep clear of: [solids], and every living fighter by
   /// enough not to be startled.
   List<Rect> _crowRoomAround(List<Rect> solids) => [
         for (final solid in solids) solid.inflate(_flockSpread),
         for (final player in _everyone)
           if (!player.eliminated) player.footprint.inflate(_crowRoom),
+        if (_rails case final rails?) rails.inflate(_flockSpread),
       ];
 
   /// Up to [count] spots on the ground inside the arena, clear of [taken]
@@ -390,9 +431,14 @@ class Battle extends PositionComponent with Borderable {
   /// there runs off away from the arena when frightened.
   Iterable<PositionComponent> _sceneryOutside(Team side) sync* {
     PositionComponent prop(CommonObjectAsset kind, double x, double y) =>
-        kind == CommonObjectAsset.horse
-            ? Horse(Vector2(x, y), runsLeft: side == Team.left)
-            : Scenery(Vector2(x, y), kind);
+        switch (kind) {
+          CommonObjectAsset.horse =>
+            Horse(Vector2(x, y), runsLeft: side == Team.left),
+          // At night the lamps are lit.
+          CommonObjectAsset.lamp when _map.night =>
+            Lantern(Vector2(x, y), kind),
+          _ => Scenery(Vector2(x, y), kind),
+        };
 
     for (final (kind, out, y) in _map.setting.frame) {
       yield prop(

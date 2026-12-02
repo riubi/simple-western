@@ -14,6 +14,9 @@ import 'package:simple_western/entity/bullet.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/object/common_object.dart';
 import 'package:simple_western/object/dynamite.dart';
+import 'package:simple_western/object/rail_car.dart';
+import 'package:simple_western/object/railroad.dart';
+import 'package:simple_western/scene/darkness.dart';
 
 /// A computer-controlled player. It drives the same states as the keyboard.
 class Bot extends Player {
@@ -108,6 +111,26 @@ class Bot extends Player {
   /// The lit stick of dynamite the bot runs from, and which way.
   _Flight? _flight;
 
+  /// Whether the bot is getting off the rails, a train coming.
+  bool _clearingRails = false;
+
+  /// The railroad through the arena, if there is one.
+  late final Railroad? _railroad =
+      parent?.children.whereType<Railroad>().firstOrNull;
+
+  /// The night over the arena, if it is dark.
+  late final Darkness? _darkness = Darkness.of(parent);
+
+  /// At night: how near the bot has to be to an enemy out of the light to
+  /// make it out; where it last saw one; how near it has to come to that
+  /// spot to give up looking there; and how long it looks about before it
+  /// hears where they are and goes there.
+  static const _nightSight = 110.0;
+  static const _searchReach = 30.0;
+  static const _searchTime = 3.0;
+  Vector2? _lastSeen;
+  double _sinceLead = _searchTime;
+
   Bot(PlayerAnimationSet animationSet,
       {required Iterable<Player> targets,
       BotSkill skill = BotSkill.duelist,
@@ -118,6 +141,9 @@ class Bot extends Player {
         _random = random ?? Random(),
         super(KeyBindingSet.none(), animationSet,
             maxHp: skill.hp, carriesDynamite: false);
+
+  @override
+  bool get isBot => true;
 
   /// How long the bot holds the trigger: until the shot of [weapon] leaves.
   static double shootingTime(Weapon weapon) =>
@@ -214,13 +240,21 @@ class Bot extends Player {
     if (eliminated) return;
 
     final sticks = _sticksNoticed();
-    if (_fleeDynamite(sticks, dt)) {
+    if (_fleeDynamite(sticks, dt) || _clearRails()) {
       super.update(dt);
       return;
     }
 
     _timeToAction -= dt;
     _timeSinceDirectionChange += dt;
+    _sinceLead += dt;
+
+    // In the dark it loses sight of its target, but not of where it was.
+    final target = _target;
+    if (target != null && !target.eliminated && !_sees(target)) {
+      _lastSeen = target.position.clone();
+      _target = null;
+    }
 
     if (_target == null || _target!.eliminated) {
       _pickTarget();
@@ -248,6 +282,8 @@ class Bot extends Player {
       _checkAndTurnToTarget();
       if (_target != null) {
         _chaseOrShoot();
+      } else if (_darkness != null) {
+        _search();
       } else {
         _wanderRandomly();
       }
@@ -333,6 +369,32 @@ class Bot extends Player {
         _ => Offset.zero,
       };
 
+  /// Gets off the rails, up or down whichever way is nearer, as soon as a
+  /// train whistles, and drops whatever it was doing. Returns whether it
+  /// does.
+  bool _clearRails() {
+    final railroad = _railroad;
+    if (railroad != null && railroad.threatens(footprint)) {
+      _clearingRails = true;
+      _dropDetour();
+      final rails = railroad.band;
+      currentStates
+        ..clear()
+        ..add(footprint.center.dy < rails.center.dy
+            ? ObjectState.up
+            : ObjectState.down);
+      return true;
+    }
+
+    if (_clearingRails) {
+      // Off them: thinks again at once about what to do.
+      _clearingRails = false;
+      currentStates.clear();
+      _thinkAgainNow();
+    }
+    return false;
+  }
+
   /// Stops going up or down once on the target's line, if its skill says
   /// so, rather than walking past it until the bot thinks again. It shoots
   /// when it next does.
@@ -356,7 +418,7 @@ class Bot extends Player {
     Player? closestPlayer;
 
     for (final player in _targets) {
-      if (player == this || player.eliminated) continue;
+      if (player == this || player.eliminated || !_sees(player)) continue;
 
       final distance = position.distanceTo(player.position);
       if (distance < closestDistance) {
@@ -371,7 +433,70 @@ class Bot extends Player {
         (closestPlayer != null &&
             prefers(closestDistance,
                 targetDistance: position.distanceTo(target.position)))) {
+      // Where the last one went dark no longer matters.
+      if (closestPlayer != null && closestPlayer != target) {
+        _lastSeen = null;
+      }
       _target = closestPlayer;
+    }
+  }
+
+  /// Whether the bot sees [player]: always by day; at night only in the
+  /// light, firing, or near.
+  bool _sees(Player player) {
+    final darkness = _darkness;
+    return darkness == null ||
+        darkness.reveals(player) ||
+        position.distanceTo(player.position) < _nightSight;
+  }
+
+  /// In the dark, with nobody in sight: goes to where it last saw someone;
+  /// there, or with no idea where anyone is, looks about, until it hears
+  /// where the nearest enemy is and goes there.
+  void _search() {
+    var spot = _lastSeen;
+    if (spot == null && _sinceLead >= _searchTime) {
+      spot = _lastSeen = _nearestEnemy()?.position.clone();
+    }
+    if (spot == null || position.distanceTo(spot) < _searchReach) {
+      if (spot != null) {
+        _lastSeen = null;
+        _sinceLead = 0;
+      }
+      _wanderRandomly();
+      return;
+    }
+    _moveTowardsSpot(spot);
+  }
+
+  Player? _nearestEnemy() {
+    Player? nearest;
+    for (final player in _targets) {
+      if (player != this &&
+          !player.eliminated &&
+          (nearest == null ||
+              position.distanceTo(player.position) <
+                  position.distanceTo(nearest.position))) {
+        nearest = player;
+      }
+    }
+    return nearest;
+  }
+
+  /// Sets off towards [spot]: across, and up or down onto its row.
+  void _moveTowardsSpot(Vector2 spot) {
+    if (_timeSinceDirectionChange < _directionCooldown) return;
+
+    _timeToAction = _reaction;
+    _timeSinceDirectionChange = 0;
+    currentStates.clear();
+    if ((spot.x - position.x).abs() > _searchReach / 2) {
+      currentStates
+          .add(spot.x > position.x ? ObjectState.right : ObjectState.left);
+    }
+    if ((spot.y - position.y).abs() > _acceptableDistanceY) {
+      currentStates
+          .add(spot.y > position.y ? ObjectState.down : ObjectState.up);
     }
   }
 
@@ -480,8 +605,8 @@ class Bot extends Player {
       (target.position.y - position.y).abs() < _acceptableDistanceY;
 
   /// Whether a shot fired now would hit a friend before [target], any of
-  /// a shotgun's pellets too, or its bullet would hit cover it can't break.
-  /// Cover it can break the bot shoots through.
+  /// a shotgun's pellets too, or its bullet would hit cover it can't break,
+  /// such as a rail car. Cover it can break the bot shoots through.
   bool _isShotBlocked(Player target) {
     final from = Offset(position.x + size.x / 2, shotHeight);
     final to = target.body.center.dx;
@@ -496,6 +621,7 @@ class Bot extends Player {
             prop.asset.isCover &&
             !prop.asset.isBreakable &&
             prop.footprint.overlaps(line)) ||
+        arena.whereType<RailCar>().any((car) => car.footprint.overlaps(line)) ||
         arena.whereType<Player>().any((other) =>
             other != this &&
             !other.eliminated &&

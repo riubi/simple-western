@@ -11,6 +11,7 @@ import 'package:simple_western/config/team.dart';
 import 'package:simple_western/entity/bot.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/interface/touch_controls.dart';
+import 'package:simple_western/object/railroad.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/online/net_sync.dart';
 import 'package:simple_western/online/online_message.dart';
@@ -147,6 +148,11 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
           _spawnRemoteBandit(message);
         case WaveMessage() when !session.isHost:
           _survival?.applyWave(message);
+        case ClockMessage(:final time) when !session.isHost:
+          _match?.battle.children
+              .whereType<Railroad>()
+              .firstOrNull
+              ?.syncClock(time);
         default:
       }
     };
@@ -230,11 +236,16 @@ class GameApp extends FlameGame with HasKeyboardHandlerComponents {
       setting: survival != null ? Setting.town : null,
       random: Random(setup.seed),
       survival: survival,
+      night: setup.night,
     );
     _teams = teams;
     _survival = survival;
     _match = match;
     add(match);
+    // The host's railroad clock sets the others', so the trains run alike.
+    if (session != null && isHost) {
+      match.battle.add(NetClock(session.send));
+    }
 
     if (isTouchDevice && firstLocal != null) {
       final controls = TouchControls(firstLocal, onPause: _menu.togglePause);

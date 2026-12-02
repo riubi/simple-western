@@ -27,6 +27,25 @@ void main() {
     );
   });
 
+  test('bullets glance off stone only, which is cover they never break', () {
+    expect(
+      [
+        for (final asset in CommonObjectAsset.values)
+          if (asset.ricochets) asset
+      ],
+      [
+        CommonObjectAsset.rock,
+        CommonObjectAsset.trough,
+        CommonObjectAsset.well,
+        CommonObjectAsset.tombstone,
+      ],
+    );
+    for (final asset in CommonObjectAsset.values.where((a) => a.ricochets)) {
+      expect(asset.isCover, isTrue, reason: '$asset');
+      expect(asset.isBreakable, isFalse, reason: '$asset');
+    }
+  });
+
   test("only cover breaks, and a revolver's clip is enough to break any of it",
       () {
     for (final asset in CommonObjectAsset.values.where((a) => a.isBreakable)) {

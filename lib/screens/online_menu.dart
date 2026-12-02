@@ -899,7 +899,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
     return [
       ...switch (_step) {
         _Step.hosting => [
-            ModeSwitch(survival: _setup.survival, onToggle: _toggleMode),
+            ModeSwitch(mode: _setup.mode, onStep: (_) => _toggleMode()),
             const SizedBox(height: 16),
             RosterPanel(
               roster: _setup.roster,
@@ -922,7 +922,7 @@ class _OnlineMenuState extends State<OnlineMenu> {
             ),
           ],
         _Step.joined => [
-            ModeSwitch(survival: _setup.survival),
+            ModeSwitch(mode: _setup.mode),
             const SizedBox(height: 16),
             RosterPanel(
               roster: _setup.roster,
@@ -1088,7 +1088,8 @@ class _OnlineMenuState extends State<OnlineMenu> {
   void _closeScanner() => setState(() => _scanning = false);
 
   /// Duel and back: a survival gathers everyone in one team, the bots
-  /// included; a duel without a right team gets one bot to shoot at.
+  /// included; a duel without a right team gets one bot to shoot at. A
+  /// night fight is for one screen only.
   void _toggleMode() =>
       _edit((setup) => setup.survival ? setup.toDuel() : setup.toSurvival());
 

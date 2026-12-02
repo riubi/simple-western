@@ -13,7 +13,7 @@ import 'package:simple_western/scene/battle.dart';
 /// far from its team and on about the same rows, but not quite where a
 /// mirror would put it. A few more stand on the middle line, as near to one
 /// team as to the other. The first twins bullets can't break, so each team
-/// always has cover that lasts.
+/// always has cover that lasts. None stands on or by the setting's rails.
 class BattleMap {
   /// How many twins and how many pieces on the middle line a map has, at
   /// least and at most, and how many twins at least are of the hard kind.
@@ -42,18 +42,38 @@ class BattleMap {
   static const _tries = 40;
   static const _twinTries = 10;
 
+  /// At night: how many twins of lamps stand about the arena, how far from
+  /// the cover and from each other.
+  static const _lampTwins = 2;
+  static const _lampRoom = 10.0;
+  static const _lampSpread = 120.0;
+
   final Setting setting;
 
   /// Each piece of cover and its top-left corner.
   final List<(CommonObjectAsset, Vector2)> cover;
 
-  BattleMap(this.setting, this.cover);
+  /// Seeds when what runs on the setting's rails comes and goes, if it has
+  /// rails.
+  final int timetable;
+
+  /// Whether the fight is at night, and where the lamps lit about the arena
+  /// then stand: their top-left corners.
+  final bool night;
+  final List<Vector2> lamps;
+
+  BattleMap(this.setting, this.cover,
+      {this.timetable = 0, this.night = false, this.lamps = const []});
 
   /// A map of [setting]'s cover for an arena of [size], laid out by
-  /// [random]: the same seed lays out the same map.
+  /// [random]: the same seed lays out the same map. At [night] lamps stand
+  /// about it too, in twins like the cover, laid out after it, so the cover
+  /// is the same by day and by night.
   factory BattleMap.generate(Random random,
-          {required Setting setting, required Vector2 size}) =>
-      _Layout(random, setting, size).build();
+          {required Setting setting,
+          required Vector2 size,
+          bool night = false}) =>
+      _Layout(random, setting, size).build(night: night);
 }
 
 /// Lays out a [BattleMap], keeping the cover apart, away from where the
@@ -82,12 +102,16 @@ class _Layout {
     for (final start in _starts) start.inflate(Battle.teamMargin),
   ];
 
+  /// The ground the setting's rails take, if it has any.
+  final Rect? _rails;
+
   _Layout(this._random, this._setting, Vector2 size)
       : _width = size.x,
         _height = size.y,
-        _starts = Battle.everyStart(size.x);
+        _starts = Battle.everyStart(size.x),
+        _rails = _setting.railway?.bandIn(size);
 
-  BattleMap build() {
+  BattleMap build({bool night = false}) {
     final twins = _between(BattleMap._twins);
     final hard = _between(BattleMap._hardTwins);
     final powder = _random.nextInt(_setting.powder + 1);
@@ -108,7 +132,40 @@ class _Layout {
     ]..shuffle(_random);
     rest.forEach(_placeTwins);
 
-    return BattleMap(_setting, _cover);
+    final timetable = _rails == null ? 0 : _random.nextInt(1 << 31);
+    return BattleMap(_setting, _cover,
+        timetable: timetable, night: night, lamps: night ? _lamps() : []);
+  }
+
+  /// Lamps in twins, one on each half where a mirror would about put the
+  /// other, apart from each other, the cover, the rails and where the
+  /// teams start.
+  List<Vector2> _lamps() {
+    final kind = _setting.lamp;
+    final lamps = <Vector2>[];
+    for (var twins = 0; twins < BattleMap._lampTwins; twins++) {
+      for (var attempt = 0; attempt < BattleMap._tries; attempt++) {
+        final spot = Vector2(_anyColumn(kind, onLeft: true), _anyRow(kind));
+        final twin = _twinSpot(kind, spot, kind);
+        if (_lampFits(kind, spot, lamps) &&
+            _lampFits(kind, twin, [...lamps, spot])) {
+          lamps.addAll([spot, twin]);
+          break;
+        }
+      }
+    }
+    return lamps;
+  }
+
+  bool _lampFits(CommonObjectAsset kind, Vector2 spot, List<Vector2> lamps) {
+    final footprint = kind.footprintAt(spot);
+    final withRoom = footprint.inflate(BattleMap._lampRoom);
+    final rails = _rails;
+    return !_cover.any(
+            (piece) => withRoom.overlaps(piece.$1.footprintAt(piece.$2))) &&
+        !(rails != null && withRoom.overlaps(rails)) &&
+        !_startRooms.any(footprint.overlaps) &&
+        lamps.every((lamp) => lamp.distanceTo(spot) > BattleMap._lampSpread);
   }
 
   int _between(({int least, int most}) range) =>
@@ -210,15 +267,17 @@ class _Layout {
   (double, double) _rows(CommonObjectAsset kind) =>
       (BattleMap._edgeRoom, _height - BattleMap._edgeRoom - kind.hitbox.$2);
 
-  /// Whether a piece of [kind] fits at [spot]: apart from the cover placed
-  /// and from [besides], clear of where the teams start and, if it is
-  /// powder, too far from them to hurt anyone there.
+  /// Whether a piece of [kind] fits at [spot]: apart from the cover placed,
+  /// from [besides] and from the rails, clear of where the teams start and,
+  /// if it is powder, too far from them to hurt anyone there.
   bool _fits(CommonObjectAsset kind, Vector2 spot, {Rect? besides}) {
     final footprint = kind.footprintAt(spot);
     final withRoom = footprint.inflate(BattleMap._room);
+    final rails = _rails;
     if (_cover.any(
             (piece) => withRoom.overlaps(piece.$1.footprintAt(piece.$2))) ||
         (besides != null && withRoom.overlaps(besides)) ||
+        (rails != null && withRoom.overlaps(rails)) ||
         _startRooms.any(footprint.overlaps)) {
       return false;
     }

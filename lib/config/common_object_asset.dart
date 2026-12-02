@@ -64,6 +64,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFF847460),
+    ricochets: true,
   ),
   trough(
     asset: 'objects/trough.png',
@@ -71,6 +72,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFF847460),
+    ricochets: true,
   ),
   well(
     asset: 'objects/well.png',
@@ -78,6 +80,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFF847460),
+    ricochets: true,
   ),
 
   // Boot Hill's cover: headstones bullets only chip, and coffins stood on
@@ -88,6 +91,7 @@ enum CommonObjectAsset {
     isSolid: true,
     isCover: true,
     chipColor: Color(0xFFA8977E),
+    ricochets: true,
   ),
   coffin(
     asset: 'objects/coffin.png',
@@ -122,6 +126,16 @@ enum CommonObjectAsset {
     isSolid: false,
     isCover: false,
     chipColor: Color(0xFF3E3634),
+  ),
+
+  // At night, a lantern hung from a post's arm, where there are no street
+  // lamps.
+  lantern(
+    asset: 'objects/lantern.png',
+    hitbox: (12, 40),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
   ),
   rail(
     asset: 'objects/rail.png',
@@ -167,6 +181,7 @@ enum CommonObjectAsset {
     required this.chipColor,
     this.maxHp,
     this.explodes = false,
+    this.ricochets = false,
   });
 
   final String asset;
@@ -194,6 +209,10 @@ enum CommonObjectAsset {
   /// whoever stands near.
   final bool explodes;
 
+  /// Whether the prop is stone, which a bullet may glance off and fly on
+  /// from.
+  final bool ricochets;
+
   bool get isBreakable => maxHp != null;
 
   /// Where the prop stands on the ground with its top-left corner at
@@ -206,6 +225,9 @@ enum CommonObjectAsset {
 
   /// What is left of the prop once it breaks, lying flat on the ground.
   String get wreckAsset => asset.replaceFirst('.png', '-wreck.png');
+
+  /// A lamp shot out, its glass broken and dark, as big as [asset].
+  String get outAsset => asset.replaceFirst('.png', '-out.png');
 
   static CommonObjectAsset randomOf(
           List<CommonObjectAsset> assets, Random random) =>

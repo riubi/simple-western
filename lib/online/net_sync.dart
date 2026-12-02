@@ -1,6 +1,7 @@
 import 'package:flame/components.dart';
 import 'package:simple_western/behavioral/object_state.dart';
 import 'package:simple_western/entity/player.dart';
+import 'package:simple_western/object/railroad.dart';
 import 'package:simple_western/online/online_message.dart';
 
 /// Reports a player this device drives to the others.
@@ -175,6 +176,32 @@ class NetDriver extends Component {
     _snapshots.add((t: _clock, x: x, y: y));
     while (_snapshots.length > 1 && _snapshots.first.t < _clock - _keep) {
       _snapshots.removeAt(0);
+    }
+  }
+}
+
+/// On the host, tells the other screens where the arena's railroad clock
+/// is now and then, so their trains run with the host's. An arena without
+/// rails sends nothing.
+class NetClock extends Component with ParentIsA<PositionComponent> {
+  /// How often the clock goes out.
+  static const _period = 1.0;
+
+  final void Function(String encoded) _send;
+  double _sinceSent = _period;
+
+  NetClock(this._send);
+
+  @override
+  void update(double dt) {
+    _sinceSent += dt;
+    if (_sinceSent < _period) {
+      return;
+    }
+    _sinceSent = 0;
+    final railroad = parent.children.whereType<Railroad>().firstOrNull;
+    if (railroad != null) {
+      _send(OnlineMessage.encodeClock(railroad.clock));
     }
   }
 }

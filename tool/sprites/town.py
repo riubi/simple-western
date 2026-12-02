@@ -681,6 +681,45 @@ def lamp():
     return prop.art
 
 
+def lamp_out():
+    """The street lamp shot out: its glass broken and dark."""
+    art = lamp()
+    prop = Prop(5, 22)
+    prop.art = art
+    prop.fill(1, 1, 3, 4, DARK_PANE)
+    prop.dot(1, 1, PANE_SHEEN)
+    prop.dot(3, 3, PANE_SHEEN)
+    prop.dot(2, 4, IRON)
+    return prop.art
+
+
+def lantern():
+    """A lantern hung from a wooden post's arm, lit."""
+    prop = Prop(7, 21)
+    prop.fill(1, 1, 1, 19, WOOD_LIT)
+    prop.fill(2, 1, 1, 19, WOOD_SHADE)
+    prop.fill(1, 1, 6, 1, WOOD)
+    prop.fill(1, 2, 6, 1, WOOD_DARK)
+    prop.dot(5, 3, IRON)
+    prop.fill(4, 4, 3, 1, IRON)
+    prop.fill(4, 5, 3, 3, LAMP)
+    prop.dot(5, 6, rgb('FFF3C8'))
+    prop.fill(4, 8, 3, 1, IRON)
+    prop.fill(0, 19, 4, 1, WOOD_DARK)
+    prop.shadow(0, 5)
+    return prop.art
+
+
+def lantern_out():
+    """The lantern shot out: its glass broken and dark."""
+    prop = Prop(7, 21)
+    prop.art = lantern()
+    prop.fill(4, 5, 3, 3, DARK_PANE)
+    prop.dot(4, 5, PANE_SHEEN)
+    prop.dot(6, 7, IRON)
+    return prop.art
+
+
 def rail():
     """A hitching rail: two posts and a pole across them."""
     prop = Prop(20, 8)
@@ -766,6 +805,9 @@ def house(width, height, roof_top, window_lit):
 def decorations():
     return {
         'lamp': lamp(),
+        'lamp-out': lamp_out(),
+        'lantern': lantern(),
+        'lantern-out': lantern_out(),
         'rail': rail(),
         'wagon': wagon(),
         'horse': horse_sheet(),

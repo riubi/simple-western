@@ -13,7 +13,7 @@ sealed class OnlineMessage {
   /// the same one can connect, as the connection codes carry it (see
   /// OnlineCode). Raise it whenever a message, or the roster, comes to mean
   /// something else, or a stick of dynamite goes off otherwise.
-  static const protocol = 4;
+  static const protocol = 5;
 
   static const _type = 't';
   static const _snapshot = 'u';
@@ -27,6 +27,7 @@ sealed class OnlineMessage {
   static const _rematchRequest = 'rq';
   static const _spawn = 'sp';
   static const _wave = 'wv';
+  static const _clock = 'ck';
 
   /// [value] to a tenth: as close as a figure is drawn, and short.
   static double _tenth(double value) => (value * 10).round() / 10;
@@ -119,6 +120,10 @@ sealed class OnlineMessage {
   /// down. A wave past the guest's own means a new one was announced.
   static String encodeWave(int wave, int kills) =>
       jsonEncode({_type: _wave, 'w': wave, 'k': kills});
+
+  /// The host's railroad clock, in seconds, to a thousandth.
+  static String encodeClock(double time) =>
+      jsonEncode({_type: _clock, 'c': (time * 1000).round() / 1000});
 
   /// Unknown or broken messages decode to null and are ignored: a peer that
   /// fell behind a version shouldn't break the match.
@@ -235,6 +240,10 @@ sealed class OnlineMessage {
         final (wave, kills) = (decoded['w'], decoded['k']);
         if (wave is! int || kills is! int) return null;
         return WaveMessage(wave, kills);
+      case _clock:
+        final time = decoded['c'];
+        if (time is! num) return null;
+        return ClockMessage(time.toDouble());
     }
     return null;
   }
@@ -347,4 +356,11 @@ final class WaveMessage extends OnlineMessage {
   final int wave;
   final int kills;
   WaveMessage(this.wave, this.kills);
+}
+
+/// The host's railroad clock: the other screens set theirs to it, so the
+/// trains run alike everywhere.
+final class ClockMessage extends OnlineMessage {
+  final double time;
+  ClockMessage(this.time);
 }

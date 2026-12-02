@@ -6,7 +6,7 @@ import 'package:simple_western/interface/hp_bar.dart';
 import 'package:simple_western/interface/stick_bar.dart';
 
 /// Label, in the team's colour, health, ammo and dynamite shown above a
-/// player.
+/// player. At night they fade with it.
 class PlayerBars extends PositionComponent {
   /// Room between the health bar and the sticks of dynamite after it.
   static const _stickGap = 3.0;

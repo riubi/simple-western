@@ -61,6 +61,10 @@ mixin Shadowable on PositionComponent {
   static final Map<(Image, Image?, double, double, double, double), Image>
       _bakedSheets = {};
 
+  /// Whether shadows are drawn: not while the night draws a figure again
+  /// to let it show through the dark.
+  static bool castShadows = true;
+
   /// The sprite casting the shadow. Null draws no shadow, as while it is
   /// still loading.
   ShadowCaster? get shadowCaster;
@@ -87,7 +91,7 @@ mixin Shadowable on PositionComponent {
   @override
   void render(Canvas canvas) {
     final caster = shadowCaster;
-    if (caster != null) {
+    if (caster != null && castShadows) {
       final sprite = caster.sprite;
       final frame = sprite.srcSize;
       final cell = _cellOf(caster.size);

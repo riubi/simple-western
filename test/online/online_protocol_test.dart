@@ -278,7 +278,7 @@ void main() {
     });
 
     test('a start makes the round trip, with the setup inside', () {
-      const setup = MatchSetup(seed: 42, survival: true, roster: [
+      const setup = MatchSetup(seed: 42, mode: MatchMode.survival, roster: [
         RosterEntry(
             id: 0,
             fighter: Fighter.drifter,
@@ -362,6 +362,12 @@ void main() {
       expect(wave.kills, 11);
     });
 
+    test("the railroad's clock makes the round trip", () {
+      final decoded = OnlineMessage.decode(OnlineMessage.encodeClock(12.34567));
+      expect(decoded, isA<ClockMessage>());
+      expect((decoded as ClockMessage).time, closeTo(12.346, 1e-9));
+    });
+
     test('broken and unknown messages are ignored', () {
       expect(OnlineMessage.decode(''), isNull);
       expect(OnlineMessage.decode('not json'), isNull);
@@ -442,7 +448,7 @@ void main() {
     });
 
     test('a survival fills up on its one team alone', () {
-      var setup = const MatchSetup(seed: 1, survival: true, roster: [
+      var setup = const MatchSetup(seed: 1, mode: MatchMode.survival, roster: [
         RosterEntry(
             id: 0,
             fighter: Fighter.drifter,
@@ -461,7 +467,7 @@ void main() {
       final right = oneEach.roster.firstWhere((entry) => entry.team == 1);
       expect(oneEach.teamOf(right), Team.right);
       expect(
-          MatchSetup(seed: 1, survival: true, roster: oneEach.roster)
+          MatchSetup(seed: 1, mode: MatchMode.survival, roster: oneEach.roster)
               .teamOf(right),
           Team.left);
     });
@@ -480,7 +486,7 @@ void main() {
     });
 
     test('a rematch keeps the roster and the mode, and takes a fresh seed', () {
-      const coop = MatchSetup(seed: 1, survival: true, roster: [
+      const coop = MatchSetup(seed: 1, mode: MatchMode.survival, roster: [
         RosterEntry(
             id: 0,
             fighter: Fighter.drifter,
@@ -538,6 +544,69 @@ void main() {
       expect(duel.survival, isFalse);
       expect(duel.canStart, isTrue);
       expect(duel.roster.last.driver, MatchSetup.botDriver);
+    });
+
+    group('at night', () {
+      final twoPeople = oneEach.added(MatchSetup.hostDriver, team: 1);
+
+      test('the people fight in the left team and the bots in the right', () {
+        final night = twoPeople.toNight();
+        expect(night.night, isTrue);
+        expect(night.canStart, isTrue);
+        for (final entry in night.roster) {
+          expect(entry.team, entry.driver == MatchSetup.botDriver ? 1 : 0);
+        }
+      });
+
+      test('a survival turns its bots against the people', () {
+        final night = oneEach.toSurvival().toNight();
+        expect(night.roster.where((e) => e.team == 1).single.driver,
+            MatchSetup.botDriver);
+      });
+
+      test('a bot joins the right team, a person the left, and stays', () {
+        var night = oneEach.toNight();
+        night = night.added(MatchSetup.botDriver);
+        expect(night.roster.last.team, 1);
+        night = night.added(MatchSetup.hostDriver);
+        final person = night.roster.last;
+        expect(person.team, 0);
+        expect(night.movedToOtherTeam(person.id).roster.last.team, 0);
+
+        final bot = night.roster[1];
+        expect(night.movedToOtherTeam(bot.id).roster[1].team, 0);
+      });
+
+      test('a person finds no room once the left team is full', () {
+        var night = oneEach.toNight();
+        for (var i = 1; i < MatchSetup.maxPerTeam; i++) {
+          night = night.added(MatchSetup.hostDriver);
+        }
+        expect(night.hasRoomFor(MatchSetup.hostDriver), isFalse);
+        expect(night.hasRoomFor(MatchSetup.botDriver), isTrue);
+        expect(night.added(MatchSetup.hostDriver), same(night));
+      });
+
+      test('a night setup makes the round trip, and an old one reads as before',
+          () {
+        expect(MatchSetup.fromJson(oneEach.toNight().toJson()).night, isTrue);
+        final old = oneEach.toSurvival().toJson()..remove('m');
+        expect(MatchSetup.fromJson(old).survival, isTrue);
+      });
+
+      test('the switch goes through every mode and back', () {
+        var setup = oneEach;
+        for (final mode in [
+          MatchMode.survival,
+          MatchMode.night,
+          MatchMode.duel,
+        ]) {
+          setup = setup.to(mode);
+          expect(setup.mode, mode);
+          // A survival's one team starts on its own.
+          expect(setup.survival || setup.canStart, isTrue);
+        }
+      });
     });
   });
 }

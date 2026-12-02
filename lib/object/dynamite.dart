@@ -8,6 +8,7 @@ import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/effect/blast.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/game_app.dart';
+import 'package:simple_western/scene/darkness.dart';
 
 /// A lit stick of dynamite. Thrown, it tumbles end over end through the
 /// air, over whatever stands in the way, lands, skips a little further and
@@ -15,7 +16,7 @@ import 'package:simple_western/game_app.dart';
 /// [Blast].
 ///
 /// Its position is the spot on the ground under it, where its shadow is.
-class Dynamite extends PositionComponent with HasGameReference<GameApp> {
+class Dynamite extends PositionComponent with HasGameReference<GameApp>, Glow {
   static const _asset = 'objects/dynamite.png';
 
   /// A frame of the sheet and how big it is drawn: the art's pixels are 4
@@ -46,6 +47,9 @@ class Dynamite extends PositionComponent with HasGameReference<GameApp> {
   static const _sparkEvery = .07;
   static const _hurriedSparks = .5;
   static const hurryTime = .5;
+
+  /// How far the burning fuse lights up the night.
+  static const _glowReach = 34.0;
 
   static const _shadowWidth = 8.0;
   static const _shadowOpacity = .25;
@@ -161,6 +165,15 @@ class Dynamite extends PositionComponent with HasGameReference<GameApp> {
       ..sprite = _sprites[_isFlying ? (_age / _turnTime).floor() % frames : 0]
       ..position.setValues(0, -(_height + _lyingRise).roundToDouble());
   }
+
+  @override
+  Offset? get glowCentre => _fuseTip.toOffset();
+
+  @override
+  double get glowRadius => _glowReach;
+
+  @override
+  double get glowStrength => _sinceSpark < .03 ? 1 : .8;
 
   /// Where the fuse burns: about the stick's end, whichever way it turns.
   Vector2 get _fuseTip =>

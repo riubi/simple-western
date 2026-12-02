@@ -14,6 +14,7 @@ import 'package:simple_western/game_app.dart';
 import 'package:simple_western/object/breakable_object.dart';
 import 'package:simple_western/object/explosive_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
+import 'package:simple_western/scene/darkness.dart';
 import 'package:simple_western/scene/match.dart';
 
 /// A powder blast, as a powder barrel's or a stick of dynamite's: everyone
@@ -30,6 +31,10 @@ abstract final class Blast {
   /// How long a blast takes to set off the powder near it, so a row of
   /// barrels goes up one after another.
   static const _chainDelay = .15;
+
+  /// How far a blast lights up the night, and for how long.
+  static const _lightReach = 170.0;
+  static const _lightTime = .5;
 
   /// The soot a blast leaves, which whatever sets one off loads first, how
   /// far up from the ground its middle lies, and how many stay on the
@@ -86,6 +91,7 @@ abstract final class Blast {
       ..add(PixelEffects.explosion(Vector2(centre.dx, centre.dy),
           radius: radius, priority: Prioritized.overArena));
     game.audio.play(Sound.explosion);
+    Darkness.flash(arena, centre, radius: _lightReach, time: _lightTime);
     arena.findParent<Match>()?.shake(Match.blastShake);
 
     final at = Vector2(centre.dx, centre.dy);

@@ -1,5 +1,5 @@
 """Draws the places a duel can be fought in besides the desert and the town:
-a red canyon, Boot Hill's graveyard and a ranch.
+a red canyon, Boot Hill's graveyard, a ranch and a railroad station.
 
     python3 tool/sprites/locations.py [--preview DIR]
 
@@ -429,10 +429,140 @@ def ranch_strip():
     return strip.art
 
 
+# --- The station -----------------------------------------------------------
+
+STATION_DIRT = rgb('C9A274')
+STATION_PATCH = rgb('BF986B')
+STATION_PALE = rgb('D2AC7F')
+CINDER = rgb('6E6058')
+CINDER_LIT = rgb('9C8C80')
+OIL = rgb('A88760')
+
+
+def station_marks(rng, put):
+    """Packed dirt by the railroad, strewn with cinders and gravel and
+    stained here and there with oil."""
+    for _ in range(9):
+        cx, cy = rng.randrange(GROUND_WIDTH), rng.randrange(GROUND_HEIGHT)
+        rx, ry = rng.randint(3, 7), rng.randint(2, 3)
+        for y in range(-ry, ry + 1):
+            for x in range(-rx, rx + 1):
+                d = (x / rx) ** 2 + (y / ry) ** 2
+                if d < .5 or (d < 1 and dithered(cx + x, cy + y, 1 - d)):
+                    put(cx + x, cy + y, OIL)
+    pebbles(rng, put, 70, CINDER_LIT, CINDER, rgb('54483F'))
+    grain(rng, put, 120, (CINDER, STATION_PALE, STATION_PATCH))
+
+
+DEPOT = rgb('7A5A48')
+DEPOT_TRIM = rgb('5A3E32')
+FREIGHT = rgb('6A4E40')
+TANK = rgb('6E4A34')
+TANK_HOOP = rgb('3A2B28')
+POLE = rgb('4A3830')
+WIRE = rgb('5E4A40')
+
+
+def station_strip():
+    """A railroad station: the depot with its sign and long roof over the
+    platform, its windows lit, the water tower for the engines, the freight
+    shed, a semaphore by the line, and telegraph poles strung along it all,
+    open where the sun sets."""
+    street = street_tools.Street()
+    walk = street_tools.WALK_TOP
+    shade = street_tools.shade
+
+    # The telegraph line, furthest back: poles and two sagging wires.
+    poles = [u for u in range(48, 600, 44)]
+    for u in poles:
+        street.fill(u, 14, 1, walk - 14, POLE)
+        street.fill(u - 3, 16, 7, 1, POLE)
+        street.dot(u - 3, 15, DIM_RIM)
+        street.dot(u + 3, 15, DIM_RIM)
+    for a, b in zip(poles, poles[1:]):
+        for u in range(a, b):
+            sag = round(3 * math.sin(math.pi * (u - a) / (b - a)))
+            street.dot(u, 16 + sag, WIRE)
+
+    # The water tower: a tank of staves with iron hoops on stilts, its
+    # spout swung up.
+    u0 = 236
+    street.fill(u0 + 2, 6, 20, 2, shade(TANK, .8))
+    street.fill(u0, 8, 24, 14, TANK)
+    for y in (11, 16, 20):
+        street.fill(u0, y, 24, 1, TANK_HOOP)
+    street.fill(u0 + 20, 8, 4, 14, shade(TANK, .8))
+    for x in (u0 + 2, u0 + 9, u0 + 15, u0 + 21):
+        street.fill(x, 22, 1, walk - 22, TANK_HOOP)
+    for y in range(26, walk, 9):
+        street.fill(u0 + 2, y, 20, 1, TANK_HOOP)
+    for i in range(7):
+        street.dot(u0 - 1 - i, 14 + i // 2, TANK_HOOP)
+    street.rim(u0, 24, 8, [6, 6] + [6] * 20 + [8, 8])
+
+    # The depot: a long building under a low roof, the platform roof out
+    # in front of it on posts, the sign on it, and the platform.
+    u0, width = 64, 120
+    street.boardwalk(u0 - 14, u0 + width + 14)
+    middle = width // 2
+    profile = [24 + abs(i - middle) // 6 for i in range(width)]
+    for i, top in enumerate(profile):
+        for y in range(top, 31):
+            street.dot(u0 + i, y, street_tools.SHINGLE if (y - top) % 3 else DEPOT_TRIM)
+    street.rim(u0, width, 0, profile)
+    street.clapboard(u0 + 2, 31, width - 4, walk, DEPOT)
+    for x in (u0 + 12, u0 + 40, u0 + 72, u0 + 100):
+        street.window(x, 44, 8, 8, x != u0 + 72)
+    street.door(u0 + 26, 8, 15)
+    street.door(u0 + 86, 8, 15)
+    street.porch_roof(u0 - 10, width + 20, 38, DEPOT_TRIM, posts=6)
+    street.sign(u0 + middle, 30, 'STATION')
+    street.lantern(u0 + 56, 40)
+
+    # The freight shed, its big door shut.
+    u0, width = 338, 76
+    street.boardwalk(u0 - 4, u0 + width + 4)
+    street.front(u0, width, 26, FREIGHT)
+    street.sign(u0 + width // 2, 30, 'FREIGHT')
+    door = (u0 + 22, walk - 20, 32, 20)
+    street.fill(door[0] - 1, door[1] - 1, door[2] + 2, door[3] + 1, street_tools.TRIM)
+    street.fill(*door, shade(FREIGHT, .75))
+    for i in range(door[3]):
+        street.dot(door[0] + i * door[2] // door[3], door[1] + i, shade(FREIGHT, 1.1))
+        street.dot(door[0] + door[2] - 1 - i * door[2] // door[3], door[1] + i, shade(FREIGHT, 1.1))
+    street.window(u0 + 6, 44, 8, 7, True)
+    street.window(u0 + width - 14, 44, 8, 7, False)
+
+    # The semaphore by the line, its arm down: the way is clear.
+    u0 = 470
+    street.fill(u0, 6, 2, walk - 6, POLE)
+    street.dot(u0, 6, DIM_RIM)
+    for i in range(10):
+        street.dot(u0 + 2 + i, 10 + i // 3, rgb('B8392C'))
+        street.dot(u0 + 2 + i, 11 + i // 3, rgb('B8392C') if i < 8 else WHITE_TIP)
+    street.fill(u0 - 3, 8, 3, 3, TANK_HOOP)
+    street.dot(u0 - 2, 9, rgb('7EC07A'))
+
+    # Stacks of ties waiting by the line.
+    for u0, rows in ((520, 4), (552, 3)):
+        for row in range(rows):
+            top = walk - 3 * (row + 1)
+            inset = row * 2
+            street.fill(u0 + inset, top, 22 - inset * 2, 3, shade(TANK, .9))
+            street.fill(u0 + inset, top, 22 - inset * 2, 1, shade(TANK, 1.2))
+            street.dot(u0 + inset, top + 1, TANK_HOOP)
+            street.dot(u0 + 21 - inset, top + 1, TANK_HOOP)
+    return street.art
+
+
+WHITE_TIP = rgb('E6DCC6')
+
+
 PLACES = {
     'canyon': (canyon_strip, ground(CANYON_SAND, CANYON_PATCH, CANYON_PALE, canyon_marks), 29),
     'boot-hill': (boot_hill_strip, ground(BOOT_DIRT, BOOT_PATCH, BOOT_PALE, boot_hill_marks), 43),
     'ranch': (ranch_strip, ground(RANCH_GRASS, RANCH_PATCH, RANCH_PALE, ranch_marks), 47),
+    'station': (station_strip, ground(STATION_DIRT, STATION_PATCH, STATION_PALE, station_marks), 53),
 }
 
 

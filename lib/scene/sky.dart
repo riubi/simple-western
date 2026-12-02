@@ -7,13 +7,19 @@ import 'package:simple_western/object/vulture.dart';
 
 /// The evening sky over the arena, whose far edge is the horizon at y = 0:
 /// the sky itself with its first stars, the setting sun, clouds drifting
-/// by, vultures circling and the mesas and the town on the horizon.
+/// by, vultures circling and the mesas and the town on the horizon. At
+/// night the moon is up instead of the sun, and the vultures are gone.
 class Sky extends PositionComponent with HasGameReference {
   /// The sky, the horizon and the sun, under assets/images.
   static const skyAsset = 'backgrounds/sky.png';
   static const _stars = 'backgrounds/stars.png';
   static const horizonAsset = 'backgrounds/horizon.png';
   static const sunAsset = 'objects/sun.png';
+  static const _moonAsset = 'objects/moon.png';
+
+  /// Where the moon's middle is at night, from the middle of the horizon:
+  /// low enough for wide screens to show it.
+  static final moonAt = Vector2(-240, -98);
   static const _cloudKinds = 5;
   static final _clouds = [
     for (var kind = 1; kind <= _cloudKinds; kind++) 'objects/cloud$kind.png',
@@ -50,7 +56,9 @@ class Sky extends PositionComponent with HasGameReference {
   final List<Sprite> _cloudSprites = [];
   final Random _random = Random();
 
-  Sky() : super(anchor: Anchor.bottomCenter);
+  final bool night;
+
+  Sky({this.night = false}) : super(anchor: Anchor.bottomCenter);
 
   @override
   Future<void> onLoad() async {
@@ -62,22 +70,23 @@ class Sky extends PositionComponent with HasGameReference {
       TiledBackground(_stars, TileSpread.alongHorizon,
           position: Vector2(0, -_starsHeight)),
       SpriteComponent(
-        sprite: await Sprite.load(sunAsset),
+        sprite: await Sprite.load(night ? _moonAsset : sunAsset),
         anchor: Anchor.center,
-        position: Vector2(0, -sunHeight),
+        position: night ? moonAt : Vector2(0, -sunHeight),
       ),
       for (final share in _starterCloudPositions)
         _createCloud(x: _cloudSpread / 2 * share),
-      for (final (index, (radius, period)) in _vultureCircles.indexed)
-        Vulture(
-          centre: _vultureCentre,
-          radius: radius,
-          period: period,
-          angle: 2 * pi * index / _vultureCircles.length,
-          glideTime: _minGlideTime +
-              _random.nextDouble() * (_maxGlideTime - _minGlideTime),
-          priority: _frontPriority,
-        ),
+      if (!night)
+        for (final (index, (radius, period)) in _vultureCircles.indexed)
+          Vulture(
+            centre: _vultureCentre,
+            radius: radius,
+            period: period,
+            angle: 2 * pi * index / _vultureCircles.length,
+            glideTime: _minGlideTime +
+                _random.nextDouble() * (_maxGlideTime - _minGlideTime),
+            priority: _frontPriority,
+          ),
       TiledBackground(horizonAsset, TileSpread.alongHorizon,
           priority: _frontPriority),
     ]);

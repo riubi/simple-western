@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:simple_western/config/common_object_asset.dart';
+import 'package:simple_western/config/railway.dart';
 
 /// What the land around an arena looks like.
 enum Setting {
@@ -120,6 +121,7 @@ enum Setting {
     powder: 2,
     // The bandits come in past the walls: no cover there to block them.
     wallRoom: 100,
+    lamp: CommonObjectAsset.lamp,
     outside: [],
     // A horse tied by a lamp and a shed up the street, a house, a wagon and
     // some goods down it, so the way in stays open in the middle.
@@ -135,6 +137,40 @@ enum Setting {
       (CommonObjectAsset.wagon, 150, 262),
       (CommonObjectAsset.crates, 228, 282),
     ],
+  ),
+
+  /// A railroad station out on the plain: the depot, the water tower and
+  /// the freight shed along the far side, freight and baggage about, and
+  /// the railroad across the middle of the arena, where now and then a
+  /// train comes through.
+  station(
+    ground: 'backgrounds/station-ground.png',
+    street: 'backgrounds/station.png',
+    plants: [CommonObjectAsset.grass],
+    plantCount: 3,
+    cover: [
+      CommonObjectAsset.crates,
+      CommonObjectAsset.crates,
+      CommonObjectAsset.barrel,
+      CommonObjectAsset.trough,
+      CommonObjectAsset.rock,
+    ],
+    powder: 1,
+    railway: Railway.railroad,
+    lamp: CommonObjectAsset.lamp,
+    outside: [],
+    // Lamps and freight up and down the line, a horse tied to wait for the
+    // train, the rails between them left clear.
+    frame: [
+      (CommonObjectAsset.lamp, 14, 40),
+      (CommonObjectAsset.crates, 52, 62),
+      (CommonObjectAsset.barrel, 100, 46),
+      (CommonObjectAsset.lamp, 14, 236),
+      (CommonObjectAsset.rail, 60, 256),
+      (CommonObjectAsset.horse, 56, 250),
+      (CommonObjectAsset.wagon, 150, 254),
+      (CommonObjectAsset.crates, 236, 64),
+    ],
   );
 
   const Setting({
@@ -148,6 +184,8 @@ enum Setting {
     this.wallRoom = 40,
     this.frame = const [],
     this.street,
+    this.railway,
+    this.lamp = CommonObjectAsset.lantern,
   });
 
   /// Where duels are fought, picked at random; survival holds the town.
@@ -190,4 +228,11 @@ enum Setting {
   /// What stands along the far side of the arena, in front of the horizon,
   /// if anything.
   final String? street;
+
+  /// The rails laid over the arena, if any, and so what runs on them.
+  final Railway? railway;
+
+  /// The lamps lit about the arena at night: street lamps in town and at
+  /// the station, or else lanterns on posts.
+  final CommonObjectAsset lamp;
 }

@@ -89,8 +89,8 @@ void main() {
       expect(RoomInfo.of(const MatchSetup(seed: 0, roster: [host])),
           const RoomInfo(survival: false, players: 1, capacity: 8));
       expect(
-          RoomInfo.of(
-              const MatchSetup(seed: 0, roster: [host], survival: true)),
+          RoomInfo.of(const MatchSetup(
+              seed: 0, roster: [host], mode: MatchMode.survival)),
           const RoomInfo(survival: true, players: 1, capacity: 4));
     });
   });
