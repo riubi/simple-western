@@ -8,13 +8,14 @@ import 'package:simple_western/behavioral/damageable.dart';
 import 'package:simple_western/behavioral/footprint.dart';
 import 'package:simple_western/behavioral/ironclad.dart';
 import 'package:simple_western/behavioral/obstaclable.dart';
+import 'package:simple_western/behavioral/pierceable.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
+import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
 import 'package:simple_western/entity/player.dart';
 import 'package:simple_western/game_app.dart';
 import 'package:simple_western/object/breakable_object.dart';
 import 'package:simple_western/object/common_object.dart';
-import 'package:simple_western/object/lantern.dart';
 import 'package:simple_western/scene/darkness.dart';
 
 /// A bullet, or a shotgun's pellet, in flight: a dark slug with a white-hot
@@ -288,22 +289,24 @@ class Bullet extends PositionComponent with HasGameReference<GameApp>, Glow {
   @override
   double get glowStrength => (_distanceLeft / _fadeDistance).clamp(0.0, 1.0);
 
-  /// Strikes the first player or cover on [path]. Returns whether there was
-  /// one.
+  /// Strikes the first player or cover on [path], and touches whatever it
+  /// flies through on the way there, such as glass. Returns whether it
+  /// struck something.
   ///
-  /// Walks the arena's children once, without lists: a bullet checks this
-  /// every frame, so it can't afford to build them each time.
+  /// Walks the arena's children once, building a list only of what it
+  /// flies through: a bullet checks this every frame, so it can't afford
+  /// to build them each time.
   bool _hitFirstTarget(Rect path) {
     PositionComponent? first;
     Rect? firstFootprint;
-    List<Lantern>? lamps;
+    List<(Pierceable, Rect)>? touched;
     for (final child in parent?.children ?? const <Component>[]) {
-      // A lamp stops no bullet, but one through its glass breaks it.
-      if (child is Lantern) {
-        if (child.isLit && child.glass.overlaps(path)) {
-          (lamps ??= []).add(child);
+      // Glass stops no bullet, but one through it breaks it.
+      if (child is Pierceable) {
+        final zone = child.pierceZone;
+        if (zone != null && zone.overlaps(path)) {
+          (touched ??= []).add((child, zone));
         }
-        continue;
       }
       if (child is! PositionComponent ||
           child is! Obstaclable ||
@@ -327,9 +330,11 @@ class Bullet extends PositionComponent with HasGameReference<GameApp>, Glow {
 
     final target = first;
     final footprint = firstFootprint;
-    for (final lamp in lamps ?? const <Lantern>[]) {
-      if (footprint == null || _isNearer(lamp.glass, footprint, _direction)) {
-        lamp.shatter(_direction);
+    // Only what is in front of what the bullet strikes: glass behind cover
+    // is safe.
+    for (final (glass, zone) in touched ?? const <(Pierceable, Rect)>[]) {
+      if (footprint == null || _isNearer(zone, footprint, _direction)) {
+        glass.pierce(_direction);
       }
     }
     if (target == null || footprint == null) {
@@ -375,6 +380,10 @@ class Bullet extends PositionComponent with HasGameReference<GameApp>, Glow {
       if (target is Damageable) {
         game.audio.play(Sound.hit);
         target.damage(_strength);
+      }
+      if (target
+          case CommonObject(asset: CommonObjectAsset(:final struckSound?))) {
+        game.audio.play(struckSound);
       }
       if (!_isRicochet && glancesOff(target)) {
         _glanceOff(target, at);

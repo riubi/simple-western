@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
+import 'package:simple_western/audio/game_audio.dart';
 
 enum CommonObjectAsset {
   cactus(
@@ -111,6 +112,43 @@ enum CommonObjectAsset {
     maxHp: 4,
   ),
 
+  // A saloon's cover: tables knocked on their side, which bullets break,
+  // iron stoves, which they glance off, and upright pianos, too heavy to
+  // break, whose keys jangle at each bullet.
+  upturnedTable(
+    asset: 'objects/upturned-table.png',
+    hitbox: (34, 24),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFFC98A3E),
+    maxHp: 4,
+  ),
+  stove(
+    asset: 'objects/stove.png',
+    hitbox: (20, 22),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFF3E3634),
+    ricochets: true,
+    isIron: true,
+  ),
+  piano(
+    asset: 'objects/piano.png',
+    hitbox: (36, 22),
+    isSolid: true,
+    isCover: true,
+    chipColor: Color(0xFF5A3828),
+    struckSound: Sound.piano,
+  ),
+  // A table standing in a saloon, bottles on it: bullets fly over it.
+  table(
+    asset: 'objects/table.png',
+    hitbox: (30, 14),
+    isSolid: true,
+    isCover: false,
+    chipColor: Color(0xFFC98A3E),
+  ),
+
   // What stands outside the arena, only to be seen: a wooden cross over a
   // grave, and along the town's street:
   cross(
@@ -171,6 +209,23 @@ enum CommonObjectAsset {
     isSolid: false,
     isCover: false,
     chipColor: Color(0xFFB06E22),
+  ),
+
+  // Past a saloon's side walls, where only stray bullets reach: a tall
+  // mirror and a cabinet of bottles.
+  mirror(
+    asset: 'objects/mirror.png',
+    hitbox: (28, 60),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFC9963E),
+  ),
+  cabinet(
+    asset: 'objects/cabinet.png',
+    hitbox: (44, 62),
+    isSolid: false,
+    isCover: false,
+    chipColor: Color(0xFFB06E22),
   );
 
   const CommonObjectAsset({
@@ -182,6 +237,8 @@ enum CommonObjectAsset {
     this.maxHp,
     this.explodes = false,
     this.ricochets = false,
+    this.isIron = false,
+    this.struckSound,
   });
 
   final String asset;
@@ -209,9 +266,16 @@ enum CommonObjectAsset {
   /// whoever stands near.
   final bool explodes;
 
-  /// Whether the prop is stone, which a bullet may glance off and fly on
-  /// from.
+  /// Whether the prop is stone or iron, which a bullet may glance off and
+  /// fly on from.
   final bool ricochets;
+
+  /// Whether the prop is iron, which bullets strike sparks off.
+  final bool isIron;
+
+  /// What the prop sounds like as a bullet strikes it, if anything of its
+  /// own: a piano's keys jangle.
+  final Sound? struckSound;
 
   bool get isBreakable => maxHp != null;
 
@@ -228,6 +292,9 @@ enum CommonObjectAsset {
 
   /// A lamp shot out, its glass broken and dark, as big as [asset].
   String get outAsset => asset.replaceFirst('.png', '-out.png');
+
+  /// A mirror shot, its glass gone, as big as [asset].
+  String get brokenAsset => asset.replaceFirst('.png', '-broken.png');
 
   static CommonObjectAsset randomOf(
           List<CommonObjectAsset> assets, Random random) =>

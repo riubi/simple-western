@@ -104,12 +104,16 @@ class Match extends PositionComponent with HasGameReference, HasTimeScale {
     _fitTo(game.size);
 
     // The ground goes over the bottom of the sun setting behind the horizon.
-    final street = _battle.map.setting.street;
+    // Indoors, the far wall goes up to the top of the screen instead of
+    // the sky.
+    final setting = _battle.map.setting;
+    final street = setting.street;
     final survival = _survival;
     await addAll([
-      _sky,
+      if (!setting.indoors) _sky,
       if (street != null)
-        TiledBackground(street, TileSpread.alongHorizon,
+        TiledBackground(street,
+            setting.indoors ? TileSpread.upwards : TileSpread.alongHorizon,
             position: battlePosition),
       TiledBackground(_battle.map.setting.ground, TileSpread.downwards,
           position: battlePosition),

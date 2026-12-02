@@ -1,9 +1,9 @@
 """Synthesizes the game's short sounds that aren't recordings: a lamp's
-glass breaking and a train's whistle.
+glass breaking, a train's whistle and a piano a bullet strikes.
 
-    python3 tool/sounds/generate.py
+    python3 tool/sounds/generate.py [SOUND...]
 
-Writes assets/audio/<sound>.mp3. Each sound is worked out sample by sample
+Writes assets/audio/<sound>.mp3, or only the sounds named. Each sound is worked out sample by sample
 with the standard library, written as a WAV and turned into an MP3 by
 ffmpeg, which has to be on the PATH. The noise is seeded, so each run
 writes the same sounds.
@@ -14,6 +14,7 @@ import os
 import random
 import struct
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -114,9 +115,44 @@ def whistle():
     return samples
 
 
+def piano(take):
+    """A bullet striking a saloon's upright piano: a thud in its wood and a
+    few keys jangling at once, out of tune, as an old piano's are, ringing
+    on a while. Each [take] strikes other keys."""
+    rng = random.Random(70 + take)
+    length = 1.4
+    count = int(length * RATE)
+    samples = [0.0] * count
+
+    # The thud: low noise, gone at once.
+    thud = _lowpass([rng.uniform(-1, 1) for _ in range(int(.08 * RATE))], 500)
+    for i, sample in enumerate(thud):
+        samples[i] += 2.5 * sample * math.exp(-i / RATE * 40)
+
+    # The keys: a cluster of neighbouring notes, each string a little off
+    # its twin, as in an honky-tonk piano.
+    root = rng.choice([45, 47, 50, 52, 55])
+    notes = [root + step for step in rng.sample([0, 1, 3, 4, 6, 7, 11, 12], 3)]
+    for n, note in enumerate(notes):
+        pitch = 440 * 2 ** ((note - 69) / 12)
+        detune = rng.uniform(1.004, 1.012)
+        start = int(rng.uniform(0, .012) * RATE)
+        loudness = rng.uniform(.6, 1) / (1 + n * .2)
+        for i in range(start, count):
+            t = (i - start) / RATE
+            tone = 0.0
+            for harmonic, share in ((1, 1.0), (2, .5), (3, .3), (4, .15), (5, .08)):
+                for twin in (1.0, detune):
+                    tone += share * math.sin(2 * math.pi * pitch * harmonic * twin * t)
+            samples[i] += loudness * tone * (math.exp(-t * 3.2) * .8 + math.exp(-t * 14) * .6) * \
+                min(1, t / .002)
+    return _lowpass(samples, 6000)
+
+
 SOUNDS = {
     'glass': glass,
     'whistle': whistle,
+    **{f'piano-{take}': (lambda take=take: piano(take)) for take in range(1, 5)},
 }
 
 
@@ -137,8 +173,9 @@ def write_mp3(name, samples):
 
 
 def main():
-    for name, make in SOUNDS.items():
-        write_mp3(name, make())
+    names = sys.argv[1:] or list(SOUNDS)
+    for name in names:
+        write_mp3(name, SOUNDS[name]())
 
 
 if __name__ == '__main__':

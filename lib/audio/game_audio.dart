@@ -16,7 +16,8 @@ enum Sound {
   explosion('explosion.mp3', .9),
   ricochet('ricochet.mp3', .25, takes: 10),
   glass('glass.mp3', .6),
-  whistle('whistle.mp3', .7);
+  whistle('whistle.mp3', .7),
+  piano('piano.mp3', .45, takes: 4);
 
   const Sound(this.file, this.volume, {this.takes = 1});
 

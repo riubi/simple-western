@@ -18,9 +18,12 @@ import 'package:simple_western/object/crow.dart';
 import 'package:simple_western/object/explosive_object.dart';
 import 'package:simple_western/object/ground_decal.dart';
 import 'package:simple_western/object/horse.dart';
+import 'package:simple_western/object/iron_object.dart';
 import 'package:simple_western/object/lantern.dart';
+import 'package:simple_western/object/mirror.dart';
 import 'package:simple_western/object/railroad.dart';
 import 'package:simple_western/object/rails.dart';
+import 'package:simple_western/object/saloon_table.dart';
 import 'package:simple_western/object/scenery.dart';
 import 'package:simple_western/online/match_setup.dart';
 import 'package:simple_western/scene/battle_map.dart';
@@ -141,21 +144,26 @@ class Battle extends PositionComponent with Borderable {
     ];
     _props.addAll([...cover, ...plants, ...lamps]);
 
+    final indoors = _map.setting.indoors;
     await addAll([
       ..._railway(),
-      ..._decalsAround(cover),
+      if (!indoors) ..._decalsAround(cover),
       ...cover,
       ...plants,
       ...lamps,
       ..._sceneryOutside(Team.left),
       ..._sceneryOutside(Team.right),
-      ..._crowsAround(cover),
-      Wind(size),
+      if (!indoors) ...[
+        ..._crowsAround(cover),
+        Wind(size),
+      ],
       ..._leftTeam,
       ..._rightTeam,
       OutsideShade(size, priority: _shadePriority),
       if (_map.night)
-        Darkness(moon: Offset(size.x / 2 + Sky.moonAt.x, Sky.moonAt.y)),
+        indoors
+            ? Darkness(stars: false)
+            : Darkness(moon: Offset(size.x / 2 + Sky.moonAt.x, Sky.moonAt.y)),
     ]);
 
     await super.onLoad();
@@ -270,6 +278,9 @@ class Battle extends PositionComponent with Borderable {
   /// survival wave, when the street goes quiet. Only for the eye, so each
   /// screen picks its own.
   void landCrows() {
+    if (_map.setting.indoors) {
+      return;
+    }
     final random = Random();
     final count = 1 + random.nextInt(_landingCrows);
     final taken = _crowRoomAround([
@@ -435,8 +446,12 @@ class Battle extends PositionComponent with Borderable {
           CommonObjectAsset.horse =>
             Horse(Vector2(x, y), runsLeft: side == Team.left),
           // At night the lamps are lit.
-          CommonObjectAsset.lamp when _map.night =>
+          CommonObjectAsset.lamp ||
+          CommonObjectAsset.lantern when _map.night =>
             Lantern(Vector2(x, y), kind),
+          CommonObjectAsset.table => SaloonTable(Vector2(x, y)),
+          CommonObjectAsset.mirror => Mirror(Vector2(x, y)),
+          CommonObjectAsset.cabinet => Cabinet(Vector2(x, y)),
           _ => Scenery(Vector2(x, y), kind),
         };
 
@@ -462,11 +477,14 @@ class Battle extends PositionComponent with Borderable {
   }
 
   /// A prop players can't walk through, which bullets break when it is of
-  /// a breakable kind, and blow up when it is full of powder.
+  /// a breakable kind, and blow up when it is full of powder. A saloon's
+  /// table has bottles on it, and bullets strike sparks off iron.
   static CommonObject _solid(Vector2 position, CommonObjectAsset kind) =>
-      kind.explodes
-          ? ExplosiveObject(position, kind)
-          : kind.isBreakable
-              ? BreakableObject(position, kind)
-              : CommonObject(position, kind);
+      switch (kind) {
+        CommonObjectAsset.table => SaloonTable(position),
+        _ when kind.explodes => ExplosiveObject(position, kind),
+        _ when kind.isBreakable => BreakableObject(position, kind),
+        _ when kind.isIron => IronObject(position, kind),
+        _ => CommonObject(position, kind),
+      };
 }

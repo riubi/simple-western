@@ -22,7 +22,8 @@ A 2D pixel-art western shooter built with Flutter and Flame: duels and waves of 
 Every round lays the cover out anew, the same for both teams. Red powder barrels blow up when shot, a stick of
 dynamite lands at the feet of the nearest enemy ahead, and the horses bolt at gunfire. Bullets now and then ricochet
 off stone and iron, and at the railroad station a train comes through every so often, running down whoever is still
-on the rails.
+on the rails. In the saloon the fight is indoors, behind upturned tables, stoves and pianos, and stray shots shatter
+the bottles and the mirror.
 
 ## 🕹 Controls
 

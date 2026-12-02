@@ -23,11 +23,12 @@ void main() {
         CommonObjectAsset.crates,
         CommonObjectAsset.coffin,
         CommonObjectAsset.hay,
+        CommonObjectAsset.upturnedTable,
       ],
     );
   });
 
-  test('bullets glance off stone only, which is cover they never break', () {
+  test('bullets glance off stone and iron only, cover they never break', () {
     expect(
       [
         for (final asset in CommonObjectAsset.values)
@@ -38,7 +39,15 @@ void main() {
         CommonObjectAsset.trough,
         CommonObjectAsset.well,
         CommonObjectAsset.tombstone,
+        CommonObjectAsset.stove,
       ],
+    );
+    expect(
+      [
+        for (final asset in CommonObjectAsset.values)
+          if (asset.isIron) asset
+      ],
+      [CommonObjectAsset.stove],
     );
     for (final asset in CommonObjectAsset.values.where((a) => a.ricochets)) {
       expect(asset.isCover, isTrue, reason: '$asset');

@@ -189,10 +189,14 @@ class Darkness extends Component
   /// hides the other side at once, rather than fading it out.
   bool _fallen = false;
 
+  /// Whether the stars show over the horizon: not under a roof.
+  final bool _starry;
+
   /// The night over the arena it is added to, the moon at [moon] in the
-  /// sky, if it shows.
-  Darkness({Offset? moon})
+  /// sky, if it shows, and the [stars], unless under a roof.
+  Darkness({Offset? moon, bool stars = true})
       : _moon = moon,
+        _starry = stars,
         super(priority: _priority);
 
   /// The night over [arena], if it is dark.
@@ -451,7 +455,7 @@ class Darkness extends Component
 
   /// The stars over the horizon, a few of them twinkling.
   void _drawStars(Canvas canvas, Rect screen) {
-    if (screen.top > _lowestStar) {
+    if (!_starry || screen.top > _lowestStar) {
       return;
     }
     final twinkle = (_time / _twinkleTime).floor();

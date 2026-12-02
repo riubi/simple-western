@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 import 'package:flame/flame.dart';
 import 'package:simple_western/audio/game_audio.dart';
 import 'package:simple_western/behavioral/footprint.dart';
+import 'package:simple_western/behavioral/pierceable.dart';
 import 'package:simple_western/behavioral/prioritized.dart';
 import 'package:simple_western/behavioral/skittish.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
@@ -19,7 +20,8 @@ import 'package:simple_western/scene/match.dart';
 
 /// A powder blast, as a powder barrel's or a stick of dynamite's: everyone
 /// near is hurt, the cover around takes a beating, the powder nearby goes
-/// up a moment later, and the bang frightens every crow and horse about.
+/// up a moment later, the glass near shatters, and the bang frightens every
+/// crow and horse about.
 abstract final class Blast {
   /// How far from its middle the blast reaches.
   static const radius = 52.0;
@@ -110,6 +112,9 @@ abstract final class Blast {
           }
         case BreakableObject():
           _batter(child, centre);
+        // The glass near it shatters.
+        case Pierceable(:final pierceZone?) when reaches(pierceZone, centre):
+          child.pierce(_awayFrom(centre, pierceZone));
         // A bang that loud carries over the whole arena, and past it.
         case Skittish():
           child.startle(at);

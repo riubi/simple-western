@@ -171,6 +171,39 @@ enum Setting {
       (CommonObjectAsset.wagon, 150, 254),
       (CommonObjectAsset.crates, 236, 64),
     ],
+  ),
+
+  /// A saloon, inside: the bar along the back wall under the balcony,
+  /// tables about the plank floor with bottles on them that bullets
+  /// shatter, tables knocked on their side, iron stoves and pianos for
+  /// cover, and past the side walls a tall mirror and a cabinet of bottles,
+  /// for the stray bullets.
+  saloon(
+    ground: 'backgrounds/saloon-ground.png',
+    street: 'backgrounds/saloon.png',
+    indoors: true,
+    plants: [CommonObjectAsset.table],
+    plantCount: 4,
+    cover: [
+      CommonObjectAsset.upturnedTable,
+      CommonObjectAsset.upturnedTable,
+      CommonObjectAsset.piano,
+      CommonObjectAsset.stove,
+      CommonObjectAsset.barrel,
+      CommonObjectAsset.crates,
+    ],
+    powder: 0,
+    outside: [],
+    // The mirror and the cabinet by the wall, where stray shots fly, with
+    // lanterns between them and a table a little further off.
+    frame: [
+      (CommonObjectAsset.lantern, 10, 14),
+      (CommonObjectAsset.mirror, 16, 64),
+      (CommonObjectAsset.lantern, 10, 140),
+      (CommonObjectAsset.table, 70, 150),
+      (CommonObjectAsset.cabinet, 14, 196),
+      (CommonObjectAsset.lantern, 10, 262),
+    ],
   );
 
   const Setting({
@@ -186,6 +219,7 @@ enum Setting {
     this.street,
     this.railway,
     this.lamp = CommonObjectAsset.lantern,
+    this.indoors = false,
   });
 
   /// Where duels are fought, picked at random; survival holds the town.
@@ -226,8 +260,12 @@ enum Setting {
   final List<(CommonObjectAsset, double out, double y)> frame;
 
   /// What stands along the far side of the arena, in front of the horizon,
-  /// if anything.
+  /// if anything; indoors, the far wall, in place of the sky.
   final String? street;
+
+  /// Whether the arena is inside, under a roof: no sky, no wind, no crows
+  /// and no stones on the floor.
+  final bool indoors;
 
   /// The rails laid over the arena, if any, and so what runs on them.
   final Railway? railway;

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:simple_western/audio/game_audio.dart';
+import 'package:simple_western/behavioral/pierceable.dart';
 import 'package:simple_western/behavioral/shadowable.dart';
 import 'package:simple_western/config/common_object_asset.dart';
 import 'package:simple_western/effect/pixel_effects.dart';
@@ -13,7 +14,7 @@ import 'package:simple_western/scene/darkness.dart';
 /// A lamp lit at night, a street lamp or a lantern on a post, its light
 /// flickering a little. Players walk past it and bullets fly by, but one
 /// through its glass breaks it, and it goes dark.
-class Lantern extends Scenery with Glow, HasGameReference<GameApp> {
+class Lantern extends Scenery with Glow, HasGameReference<GameApp>, Pierceable {
   /// How far its light reaches, and how much and how often it flickers.
   static const _reach = 90.0;
   static const _flicker = 3.0;
@@ -66,6 +67,12 @@ class Lantern extends Scenery with Glow, HasGameReference<GameApp> {
       art.height * _artPixel,
     );
   }
+
+  @override
+  Rect? get pierceZone => _lit ? glass : null;
+
+  @override
+  void pierce(double direction) => shatter(direction);
 
   /// Breaks the glass with a bullet flying in [direction] (1 right, -1
   /// left): it tinkles down, and the lamp goes dark.

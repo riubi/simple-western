@@ -126,6 +126,22 @@ abstract final class PixelEffects {
           ),
       ]);
 
+  /// What was in a bottle a bullet flying in [direction] broke, of [color]:
+  /// splashed on along the bullet's way and dripping down.
+  static Component spill(Vector2 at, double direction,
+          {required Color color, required int priority}) =>
+      _burst(at, priority, [
+        for (var i = 0; i < 7; i++)
+          _pixel(
+            color,
+            size: i < 3 ? 2 : 1,
+            lifespan: _random.between(.25, .5),
+            speed: Vector2(
+                direction * _random.between(10, 70), _random.between(-45, 5)),
+            acceleration: Vector2(0, 300),
+          ),
+      ]);
+
   /// Pieces of a prop [width] wide and of [color] breaking apart around
   /// [at]: flung up, falling back and fading, in a puff of dust.
   static Component debris(Vector2 at, Color color,
